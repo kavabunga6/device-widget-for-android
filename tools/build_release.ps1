@@ -1,11 +1,15 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.14",
-    [switch]$AllowUnsignedAndroid
+    [ValidatePattern('^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$')]
+    [string]$Version,
+    [switch]$IncludeLinux
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if (!$Version) {
+    $Version = ([xml](Get-Content -LiteralPath (Join-Path $repoRoot "Directory.Build.props") -Raw)).Project.PropertyGroup.Version
+}
 $artifactRoot = Join-Path $repoRoot "artifacts\releases\$Version"
 $packageRoot = Join-Path $artifactRoot "packages"
 $sourceRoot = Join-Path $repoRoot "artifacts\compliance\sources"
@@ -16,6 +20,9 @@ if ($dotnet -eq $localDotnet) {
     if (Test-Path -LiteralPath $localDotnetHome) { $env:DOTNET_CLI_HOME = $localDotnetHome }
 }
 
+if ($IncludeLinux -and $PSVersionTable.PSVersion -lt [version]'7.3') {
+    throw 'Linux cross-packaging needs PowerShell 7.3 or later (System.Formats.Tar).'
+}
 if (Test-Path -LiteralPath $artifactRoot) {
     throw "Release directory already exists: $artifactRoot. Remove that exact version directory before rebuilding."
 }
@@ -37,73 +44,68 @@ foreach ($entry in $sourceHashes.GetEnumerator()) {
     }
 }
 
-$signingVariables = @(
-    "DEVICE_WIDGET_ANDROID_KEYSTORE",
-    "DEVICE_WIDGET_ANDROID_STORE_PASSWORD",
-    "DEVICE_WIDGET_ANDROID_KEY_ALIAS",
-    "DEVICE_WIDGET_ANDROID_KEY_PASSWORD"
-)
-$hasAndroidSigning = ($signingVariables | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) }).Count -eq 0
-if (-not $hasAndroidSigning -and -not $AllowUnsignedAndroid) {
-    throw "Android release signing variables are missing. Set $($signingVariables -join ', ') or pass -AllowUnsignedAndroid for a local test package."
+$scrcpy = Join-Path $repoRoot 'vendor/scrcpy-win64-v4.0.zip'
+if ((Get-FileHash -LiteralPath $scrcpy).Hash -ne '75DBEB5B00E6F64292F26F70900AE55CA397786BDFB0B9BBEB481A0549047457') {
+    throw 'Unexpected scrcpy 4.0 Windows archive.'
 }
 
-New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
-$androidUserHome = Join-Path $repoRoot ".tools\android-home"
-New-Item -ItemType Directory -Path $androidUserHome -Force | Out-Null
-$previousAndroidUserHome = [Environment]::GetEnvironmentVariable("ANDROID_USER_HOME", "Process")
-$previousAndroidSdkHome = [Environment]::GetEnvironmentVariable("ANDROID_SDK_HOME", "Process")
-try {
-    $env:ANDROID_USER_HOME = $androidUserHome
-    Remove-Item Env:ANDROID_SDK_HOME -ErrorAction SilentlyContinue
-    Push-Location (Join-Path $repoRoot "companion-android")
+# Reuse the same verified APK even when only the desktop version changes.
+& (Join-Path $PSScriptRoot "companion_release.ps1") -OutputDirectory $packageRoot
+
+# The Windows host can cross-publish Linux without downloading a separate tool bundle.
+# Set POSIX permissions explicitly because the staging files live on NTFS.
+function New-LinuxArchive([string]$PublishDirectory, [string]$Archive, [string]$Rid) {
+    $hostPath = Join-Path $PublishDirectory 'DeviceWidget'
+    $header = [byte[]](Get-Content -LiteralPath $hostPath -AsByteStream -TotalCount 20)
+    $machine = if ($Rid -eq 'linux-x64') { 62 } else { 183 }
+    if ($header.Length -ne 20 -or [Convert]::ToHexString($header, 0, 6) -ne '7F454C460201' -or
+        [BitConverter]::ToUInt16($header, 18) -ne $machine) {
+        throw "Unexpected ELF architecture for $Rid."
+    }
+    $output = [IO.File]::Open($Archive, [IO.FileMode]::CreateNew)
     try {
-        & .\gradlew.bat --no-daemon --console=plain "-Pkotlin.compiler.execution.strategy=in-process" clean lint test assembleRelease
-        if ($LASTEXITCODE -ne 0) { throw "Android build failed." }
-    }
-    finally {
-        Pop-Location
-    }
-}
-finally {
-    if ($null -eq $previousAndroidUserHome) { Remove-Item Env:ANDROID_USER_HOME -ErrorAction SilentlyContinue }
-    else { $env:ANDROID_USER_HOME = $previousAndroidUserHome }
-    if ($null -eq $previousAndroidSdkHome) { Remove-Item Env:ANDROID_SDK_HOME -ErrorAction SilentlyContinue }
-    else { $env:ANDROID_SDK_HOME = $previousAndroidSdkHome }
+        $gzip = [IO.Compression.GZipStream]::new($output, [IO.Compression.CompressionLevel]::Optimal, $true)
+        try {
+            $tar = [System.Formats.Tar.TarWriter]::new($gzip, [System.Formats.Tar.TarEntryFormat]::Ustar, $true)
+            try {
+                foreach ($file in Get-ChildItem -LiteralPath $PublishDirectory -Recurse -File | Sort-Object FullName) {
+                    if ($file.Extension -eq '.pdb') { continue }
+                    $path = [IO.Path]::GetRelativePath($PublishDirectory, $file.FullName).Replace('\', '/')
+                    $entry = [System.Formats.Tar.UstarTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, "DeviceWidget/$path")
+                    $entry.Mode = if ($path -eq 'DeviceWidget') { [Convert]::ToInt32("755", 8) } else { [Convert]::ToInt32("644", 8) }
+                    $entry.ModificationTime = $file.LastWriteTimeUtc
+                    $entry.DataStream = $file.OpenRead()
+                    try { $tar.WriteEntry($entry) } finally { $entry.DataStream.Dispose() }
+                }
+            } finally { $tar.Dispose() }
+        } finally { $gzip.Dispose() }
+    } finally { $output.Dispose() }
 }
 
-$apkCandidates = @(
-    (Join-Path $repoRoot "companion-android\app\build\outputs\apk\release\app-release.apk"),
-    (Join-Path $repoRoot "companion-android\app\build\outputs\apk\release\app-release-unsigned.apk")
-)
-$apk = $apkCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-if (-not $apk) { throw "Android release APK was not produced." }
-if (-not $hasAndroidSigning -and $apk -notmatch "unsigned") {
-    throw "Expected an unsigned APK for this test build."
-}
-Copy-Item -LiteralPath $apk -Destination (Join-Path $packageRoot "DeviceWidget-Companion-$Version.apk")
-
-$desktopTargets = @(
-    @{ Rid = "win-x64"; Project = "src\AndroidWidget.Desktop\AndroidWidget.Desktop.csproj" },
-    @{ Rid = "win-arm64"; Project = "src\AndroidWidget.Desktop\AndroidWidget.Desktop.csproj" }
-)
-
-foreach ($target in $desktopTargets) {
-    $publish = Join-Path $artifactRoot "publish\$($target.Rid)"
-    & $dotnet publish (Join-Path $repoRoot $target.Project) -c Release -r $target.Rid --self-contained true `
+$targets = @('win-x64', 'win-arm64')
+if ($IncludeLinux) { $targets += 'linux-x64', 'linux-arm64' }
+foreach ($rid in $targets) {
+    $publish = Join-Path $artifactRoot "publish\$rid"
+    & $dotnet publish (Join-Path $repoRoot 'src/AndroidWidget.Desktop/AndroidWidget.Desktop.csproj') -c Release -r $rid --self-contained true `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
         -p:Version=$Version -o $publish
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($target.Rid)." }
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $rid." }
 
-    $archive = Join-Path $packageRoot "DeviceWidget-for-Android-$Version-$($target.Rid).zip"
+    $prefix = Join-Path $packageRoot "DeviceWidget-for-Android-$Version-$rid"
+    if ($rid.StartsWith('linux-')) {
+        New-LinuxArchive $publish "$prefix.tar.gz" $rid
+        continue
+    }
+
+    $archive = "$prefix.zip"
     $packageItems = Get-ChildItem -LiteralPath $publish |
         Where-Object Extension -ne ".pdb" |
         Select-Object -ExpandProperty FullName
     Compress-Archive -Path $packageItems -DestinationPath $archive -CompressionLevel Optimal
 
     & (Join-Path $repoRoot "tools\build_windows_installer.ps1") `
-        -Version $Version -Rid $target.Rid -PublishDirectory $publish -OutputDirectory $packageRoot
+        -Version $Version -Rid $rid -PublishDirectory $publish -OutputDirectory $packageRoot
     if ($LASTEXITCODE -ne 0) { throw "Installer build failed for $($target.Rid)." }
 }
 
@@ -118,7 +120,7 @@ $sumLines = Get-ChildItem -LiteralPath $packageRoot -File |
     Where-Object Name -ne "SHA256SUMS.txt" |
     Sort-Object Name |
     ForEach-Object { "{0}  {1}" -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
-[System.IO.File]::WriteAllLines((Join-Path $packageRoot "SHA256SUMS.txt"), $sumLines, [System.Text.UTF8Encoding]::new($false))
+[System.IO.File]::WriteAllText((Join-Path $packageRoot "SHA256SUMS.txt"), ($sumLines -join "`n") + "`n")
 
 Write-Host "Release packages: $packageRoot"
-Write-Host "macOS packages use the native macOS script. Linux packages use the Linux script natively or cross-published from macOS. All desktop platforms also have GitHub Actions workflows."
+if ($IncludeLinux) { Write-Host "Linux archives require adb and scrcpy on PATH." }

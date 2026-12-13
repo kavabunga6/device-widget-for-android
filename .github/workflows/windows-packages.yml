@@ -1,25 +1,24 @@
 name: Windows Packages
 
 on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       version:
-        description: Semantic version without the v prefix
-        required: true
-        default: 0.1.11
+        description: Optional desktop version without the v prefix
+        required: false
+        type: string
   push:
     branches:
       - main
-    tags:
-      - "v*"
   pull_request:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: desktop-release-${{ github.ref }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   package:
@@ -49,17 +48,16 @@ jobs:
 
       - name: Resolve version
         id: version
+        env:
+          DESKTOP_VERSION: ${{ inputs.version }}
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $version = $env:GITHUB_REF_NAME.TrimStart("v")
-          } elseif ("${{ inputs.version }}") {
-            $version = "${{ inputs.version }}"
-          } else {
+          $version = $env:DESKTOP_VERSION
+          if (!$version) {
             [xml]$props = Get-Content Directory.Build.props
             $version = $props.Project.PropertyGroup.Version
           }
-          if (-not $version) { throw "Version was not resolved." }
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') { throw "Invalid version." }
           "value=$version" >> $env:GITHUB_OUTPUT
 
       - name: Build and verify package
@@ -96,7 +94,7 @@ jobs:
           $archive = "artifacts/packages/DeviceWidget-for-Android-$version-$rid.zip"
           $smoke = Join-Path $env:RUNNER_TEMP "smoke-$rid"
           Expand-Archive $archive $smoke
-          $process = Start-Process (Join-Path $smoke "DeviceWidget.exe") -PassThru
+          $process = Start-Process (Join-Path $smoke "DeviceWidget.exe") -WindowStyle Hidden -PassThru
           Start-Sleep -Seconds 5
           if ($process.HasExited) { throw "Device Widget exited with code $($process.ExitCode)." }
           Stop-Process -Id $process.Id -Force
@@ -107,16 +105,16 @@ jobs:
           $rid = "${{ matrix.rid }}"
           $version = "${{ steps.version.outputs.value }}"
           $setup = "artifacts/packages/DeviceWidget-for-Android-$version-$rid-Setup.exe"
-          $install = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
+          $install = Start-Process $setup -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
           if ($install.ExitCode -ne 0) { throw "Installer exited with code $($install.ExitCode)." }
           $installedExe = Join-Path $env:LOCALAPPDATA 'Programs\Device Widget\DeviceWidget.exe'
           if (-not (Test-Path $installedExe)) { throw 'Installed application was not found.' }
-          $process = Start-Process $installedExe -PassThru
+          $process = Start-Process $installedExe -WindowStyle Hidden -PassThru
           Start-Sleep -Seconds 5
           if ($process.HasExited) { throw "Installed application exited with code $($process.ExitCode)." }
           Stop-Process -Id $process.Id -Force
           $uninstaller = Join-Path $env:LOCALAPPDATA 'Programs\Device Widget\unins000.exe'
-          $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          $uninstall = Start-Process $uninstaller -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
           if ($uninstall.ExitCode -ne 0) { throw "Uninstaller exited with code $($uninstall.ExitCode)." }
 
       - name: Upload package
@@ -125,38 +123,3 @@ jobs:
           name: DeviceWidget-${{ steps.version.outputs.value }}-${{ matrix.rid }}
           path: artifacts/packages/*
           if-no-files-found: error
-
-  publish-release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: package
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Download Windows packages
-        uses: actions/download-artifact@v4
-        with:
-          pattern: DeviceWidget-*-win-*
-          path: packaged
-          merge-multiple: true
-
-      - name: Replace release assets and checksums
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          mkdir current-assets
-          gh release download "$GITHUB_REF_NAME" --dir current-assets
-          cp packaged/* current-assets/
-          cp THIRD_PARTY_NOTICES.md current-assets/
-          rm -f current-assets/SHA256SUMS.txt
-          (
-            cd current-assets
-            find . -maxdepth 1 -type f -print0 \
-              | sort -z \
-              | xargs -0 sha256sum \
-              | sed 's#  \./#  #' > SHA256SUMS.txt
-          )
-          gh release upload "$GITHUB_REF_NAME" packaged/* THIRD_PARTY_NOTICES.md --clobber
-          gh release upload "$GITHUB_REF_NAME" current-assets/SHA256SUMS.txt --clobber

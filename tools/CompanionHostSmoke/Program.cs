@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -12,13 +13,27 @@ try
     var port = ReserveAvailablePort();
     await using var host = new CompanionHostService(new CompanionHostOptions(dataDirectory, port));
     var notificationCount = 0;
+    var devices = new ConcurrentDictionary<string, CompanionDeviceState>(StringComparer.Ordinal);
+    var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var closed = 0;
+    host.DeviceChanged += (_, state) =>
+    {
+        if (state.IsConnected) devices[state.Identity.InstallationId] = state;
+        else if (Interlocked.Increment(ref closed) == 2) disconnected.TrySetResult();
+    };
     host.NotificationReceived += (_, _) => Interlocked.Increment(ref notificationCount);
 
     await host.StartAsync();
-    await RunTlsClientAsync(port, host.CreatePairingSession("adb-serial-first"), "smoke-device-0001", "first");
-    await RunTlsClientAsync(port, host.CreatePairingSession("adb-serial-second"), "smoke-device-0002", "second");
-
-    var devices = host.Devices.ToDictionary(device => device.Identity.InstallationId, StringComparer.Ordinal);
+    var first = host.CreatePairingSession("adb-serial-first");
+    var second = host.CreatePairingSession("adb-serial-second");
+    Ensure(first.Code != second.Code && host.IsPairingActive("adb-serial-first", first.Code),
+        "creating a code for another phone revoked the first code");
+    await RunTlsClientAsync(port, first, "smoke-device-0001", "first");
+    Ensure(!host.IsPairingActive("adb-serial-first", first.Code), "pairing code is still usable");
+    await RunTlsClientAsync(port, second, "smoke-device-0002", "second");
+    await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Ensure(host.Devices.All(d => !d.IsConnected && d.Status is null && d.LatestNotification is null),
+        "disconnected sessions retained live data");
     Ensure(devices.Count == 2, "the second device replaced the first one");
     Ensure(devices["smoke-device-0001"].Status?.BatteryPercent == 73,
         "first device status was not preserved");
@@ -61,7 +76,12 @@ static async Task RunTlsClientAsync(int port, PairingSession pairing, string ins
                         throw new InvalidOperationException("Unable to start Node TLS smoke client.");
     var outputTask = process.StandardOutput.ReadToEndAsync();
     var errorTask = process.StandardError.ReadToEndAsync();
-    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+    try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
+    catch (TimeoutException)
+    {
+        if (!process.HasExited) process.Kill();
+        throw;
+    }
     var output = await outputTask;
     var error = await errorTask;
     Ensure(process.ExitCode == 0, $"TLS client failed: {error}");

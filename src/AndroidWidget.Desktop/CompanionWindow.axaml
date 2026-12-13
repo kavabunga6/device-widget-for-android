@@ -1,109 +1,83 @@
 <Window x:Class="AndroidWidget.Desktop.CompanionWindow"
         xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Компаньон Device Widget" Icon="/Assets/AppIcon.png"
-        Width="540" Height="590" CanResize="False" WindowStartupLocation="CenterOwner"
+        Width="540" Height="616" MinWidth="448" MinHeight="416" WindowStartupLocation="CenterOwner"
         Background="Transparent" TransparencyLevelHint="Transparent" WindowDecorations="None">
-  <Window.Styles>
-    <Style Selector="Border.card">
-      <Setter Property="Padding" Value="16" />
-      <Setter Property="CornerRadius" Value="14" />
-      <Setter Property="Background" Value="{DynamicResource Surface}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
-      <Setter Property="BorderThickness" Value="1" />
-    </Style>
-    <Style Selector="Button.action">
-      <Setter Property="Height" Value="36" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
-      <Setter Property="Foreground" Value="{DynamicResource Primary}" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-  </Window.Styles>
-
   <Border CornerRadius="18" Background="{DynamicResource WindowSurface}"
           BorderBrush="{DynamicResource Border}" BorderThickness="1">
-    <Grid RowDefinitions="44,*">
-      <Grid Margin="14,0,10,0" ColumnDefinitions="Auto,*,Auto" PointerPressed="TitleBar_PointerPressed">
+    <Grid RowDefinitions="50,*,Auto">
+      <Grid Margin="20,0,12,0" ColumnDefinitions="Auto,*,Auto" PointerPressed="TitleBar_PointerPressed">
         <Border Width="22" Height="28" CornerRadius="7" BorderBrush="#6157A8"
                 BorderThickness="1.4" VerticalAlignment="Center">
           <TextBlock Text="◫" Foreground="#8A73FF" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
-        <StackPanel Grid.Column="1" Margin="8,7,0,0">
-          <TextBlock Text="Компаньон" FontSize="11" Foreground="{DynamicResource Primary}" />
-          <TextBlock x:Name="VersionText" FontSize="9" Foreground="{DynamicResource Secondary}" />
-        </StackPanel>
-        <Button Grid.Column="2" Width="34" Height="34" Padding="0" CornerRadius="17"
+        <Grid Grid.Column="1" Margin="10,0" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <TextBlock Text="Компаньон" FontSize="15" VerticalAlignment="Center" FontWeight="SemiBold"
+                     Foreground="{DynamicResource Primary}" />
+          <TextBlock x:Name="VersionText" Grid.Column="1" FontSize="11" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Secondary}" />
+        </Grid>
+        <Button Grid.Column="2" AutomationProperties.Name="Закрыть" Width="34" Height="34" Padding="0" CornerRadius="17"
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                 Background="{DynamicResource MutedSurface}" Click="CloseButton_Click">
           <Viewbox Width="12" Height="12"><Canvas Width="12" Height="12"><Path Data="M 1.5,1.5 L 10.5,10.5 M 10.5,1.5 L 1.5,10.5" Stroke="{DynamicResource Primary}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox>
         </Button>
       </Grid>
 
-      <Grid Grid.Row="1" Margin="22,14,22,22" RowDefinitions="Auto,Auto,Auto,*,Auto">
-        <StackPanel>
-          <TextBlock Text="Компаньон на телефоне" FontSize="23" FontWeight="SemiBold"
+      <ScrollViewer Grid.Row="1">
+        <StackPanel Margin="20,6,20,10" Spacing="12">
+          <TextBlock x:Name="DeviceNameText" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"
                      Foreground="{DynamicResource Primary}" />
-          <TextBlock x:Name="DeviceNameText" Margin="0,4,0,0"
-                     Foreground="{DynamicResource Secondary}" />
-        </StackPanel>
-
-        <Border Grid.Row="1" Classes="card" Margin="0,18,0,0">
-          <Grid ColumnDefinitions="Auto,*,Auto">
-            <Border Width="48" Height="48" CornerRadius="14" Background="#6157A8">
-              <TextBlock Text="◫" FontSize="24" Foreground="White"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <StackPanel Grid.Column="1" Margin="12,2,10,0">
-              <TextBlock Text="Приложение-компаньон" FontWeight="SemiBold"
-                         Foreground="{DynamicResource Primary}" />
-              <TextBlock x:Name="CompanionStateText" Text="Проверяю состояние…" Margin="0,5,0,0"
-                         FontSize="10.5" Foreground="{DynamicResource Secondary}" />
-            </StackPanel>
-            <Button x:Name="CompanionActionButton" Grid.Column="2" Classes="action"
-                    Content="Проверяю…" MinWidth="126" Click="CompanionActionButton_Click" />
-          </Grid>
-        </Border>
-
-        <Border Grid.Row="2" Classes="card" Margin="0,12,0,0">
-          <StackPanel>
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="Сопряжение" FontWeight="SemiBold"
+          <Border Classes="panelCard">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="5">
+                <TextBlock x:Name="PackageVersionText" Text="Компаньон на телефоне" TextWrapping="Wrap" FontWeight="SemiBold"
                            Foreground="{DynamicResource Primary}" />
-                <TextBlock Text="Одноразовый код действует пять минут" Margin="0,5,0,0"
-                           FontSize="10" Foreground="{DynamicResource Secondary}" />
+                <TextBlock x:Name="BundleText" TextWrapping="Wrap" FontSize="12" Classes="subtle" />
+                <TextBlock x:Name="CompanionStateText" Text="Проверяю установку…" TextWrapping="Wrap"
+                           FontSize="12" Classes="subtle" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
-              <Button x:Name="NewCodeButton" Grid.Column="1" Classes="action"
-                      Content="Новый код" Width="106" Click="NewCodeButton_Click" />
+              <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center" MinWidth="126">
+                <Button x:Name="CompanionActionButton" Classes="panelAction primary"
+                        Content="Проверяю…" Click="CompanionActionButton_Click" />
+                <Button x:Name="OpenInstalledButton" Classes="panelAction" IsVisible="False"
+                        Content="Открыть" Click="CompanionActionButton_Click" />
+              </StackPanel>
             </Grid>
-
-            <TextBlock x:Name="PairCodeText" Text="—— ——" Margin="0,14,0,0" FontSize="30"
-                       FontWeight="Bold" Foreground="{DynamicResource Accent}" />
-            <TextBox x:Name="PairingUriText" Margin="0,10,0,0" Height="54" Padding="10,6"
-                     IsReadOnly="True" TextWrapping="Wrap"
-                     PlaceholderText="Одноразовая ссылка появится после генерации кода" />
-            <Grid Margin="0,10,0,0" ColumnDefinitions="*,Auto">
-              <TextBlock x:Name="PairingHintText" Text="Сначала установите или откройте компаньон"
-                         FontSize="10" Foreground="{DynamicResource Secondary}"
-                         TextWrapping="Wrap" VerticalAlignment="Center" />
-              <Button x:Name="CopyPairingButton" Grid.Column="1" Classes="action"
-                      Content="Копировать" Width="106" IsEnabled="False"
-                      Click="CopyPairingButton_Click" />
-            </Grid>
-          </StackPanel>
-        </Border>
-
-        <StackPanel Grid.Row="3" Margin="2,12,2,0">
-          <TextBlock x:Name="HostStatusText" FontSize="10" Foreground="#72D8A2" />
-          <TextBlock x:Name="StatusText" Margin="0,7,0,0" FontSize="10.5"
-                     Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
+          </Border>
+          <Border Classes="panelCard">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="5" VerticalAlignment="Center">
+                  <TextBlock Text="Сопряжение" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" />
+                  <TextBlock Text="Ссылка откроется на телефоне автоматически. Код действует пять минут."
+                             FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Secondary}" />
+                </StackPanel>
+                <Button x:Name="NewCodeButton" Grid.Column="1" Classes="panelAction soft" VerticalAlignment="Center"
+                        Content="Новый код" MinWidth="126" Click="NewCodeButton_Click" />
+              </Grid>
+              <TextBlock x:Name="PairCodeText" Text="— — —   — — —" FontSize="26"
+                         FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
+              <TextBox x:Name="PairingUriText" MinHeight="60" MaxHeight="116" Padding="10,6"
+                       IsReadOnly="True" TextWrapping="Wrap" CornerRadius="8" FontSize="12"
+                       PlaceholderText="Здесь появится одноразовая ссылка" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock x:Name="PairingHintText" Text="Ссылка нужна для ручного подключения."
+                           FontSize="12" Foreground="{DynamicResource Secondary}"
+                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="CopyPairingButton" Grid.Column="1" Classes="panelAction"
+                        Content="Копировать" MinWidth="126" IsEnabled="False" Click="CopyPairingButton_Click" />
+              </Grid>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="HostStatusText" Classes="subtle" TextWrapping="Wrap" FontSize="12" />
         </StackPanel>
-
-        <Button Grid.Row="4" Classes="action" Content="Готово" Width="104"
-                HorizontalAlignment="Right" Margin="0,14,0,0" Click="CloseButton_Click" />
+      </ScrollViewer>
+      <Grid Grid.Row="2" Margin="20,8,20,16" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="StatusText" AutomationProperties.LiveSetting="Polite" Classes="subtle" FontSize="12" MaxLines="4" TextTrimming="CharacterEllipsis"
+                   TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="panelAction" Content="Готово" Width="104" VerticalAlignment="Center"
+                Click="CloseButton_Click" />
       </Grid>
     </Grid>
   </Border>

@@ -15,7 +15,13 @@ internal sealed record DesktopSettings(
     string PhotoImportFolder,
     bool ShowScreenRecordingGuide,
     bool Topmost,
-    Dictionary<string, DesktopDeviceWindowState>? DeviceWindows = null)
+    Dictionary<string, DesktopDeviceWindowState>? DeviceWindows = null,
+    bool EcoMode = false,
+    bool ReconnectWifi = true,
+    WirelessTarget[]? KnownWireless = null,
+    Dictionary<string, bool>? PreferWifi = null,
+    string[]? MiniActions = null,
+    string? LastDeviceName = null)
 {
     public static DesktopSettings Default => new(
         "Dark",
@@ -53,15 +59,16 @@ internal sealed class DesktopSettingsStore
 {
     private readonly string _path;
 
-    public DesktopSettingsStore()
+    public DesktopSettingsStore(string? directory = null)
     {
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AndroidWidget");
         _path = Path.Combine(directory, "desktop-settings.json");
         Current = Load(_path);
     }
 
     public DesktopSettings Current { get; private set; }
+    public bool SaveFailed { get; private set; }
     public event EventHandler? Changed;
 
     public void Update(Func<DesktopSettings, DesktopSettings> update)
@@ -90,19 +97,52 @@ internal sealed class DesktopSettingsStore
         Persist();
     }
 
+    public void RememberDevice(string name)
+    {
+        if (Current.LastDeviceName == name) return;
+        Current = Current with { LastDeviceName = name };
+        Persist();
+    }
+
+    public void Remember(WirelessTarget target)
+    {
+        if (Current.KnownWireless?.FirstOrDefault() == target) return;
+        Update(current => current with
+        {
+            KnownWireless = new[] { target }.Concat((current.KnownWireless ?? [])
+                .Where(x => (target.DeviceKey is null || x.DeviceKey != target.DeviceKey) &&
+                    (target.Endpoint.Length == 0 || x.Endpoint != target.Endpoint) &&
+                    (target.Service is null || x.Service != target.Service)))
+                .Take(10).ToArray()
+        });
+    }
+
+    public void SetPreferredTransport(string deviceKey, bool wifi)
+    {
+        var preferences = new Dictionary<string, bool>(Current.PreferWifi ?? [], StringComparer.Ordinal)
+        {
+            [deviceKey] = wifi
+        };
+        Update(current => current with { PreferWifi = preferences });
+    }
+
     private void Persist()
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(Current, new JsonSerializerOptions
+            var temporary = _path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(Current, new JsonSerializerOptions
             {
                 WriteIndented = true
             }));
+            File.Move(temporary, _path, true);
+            SaveFailed = false;
         }
         catch
         {
             // Settings still apply for the current session if persistence is unavailable.
+            SaveFailed = true;
         }
     }
 
@@ -123,9 +163,15 @@ internal sealed class DesktopSettingsStore
             var json = File.ReadAllText(path);
             var settings = JsonSerializer.Deserialize<DesktopSettings>(json) ?? DesktopSettings.Default;
             using var document = JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty(nameof(DesktopSettings.ShowScreenRecordingGuide), out _)
-                ? settings
-                : settings with { ShowScreenRecordingGuide = true };
+            return settings with
+            {
+                ShowScreenRecordingGuide = !document.RootElement.TryGetProperty(nameof(DesktopSettings.ShowScreenRecordingGuide), out _) ||
+                    settings.ShowScreenRecordingGuide,
+                NotificationDurationSeconds = Math.Clamp(settings.NotificationDurationSeconds, 1, 120),
+                KnownWireless = (settings.KnownWireless ?? []).Where(target => target is { Endpoint: not null } &&
+                    (PortableAdbService.IsValidEndpoint(target.Endpoint) || (target.Endpoint == "" && !string.IsNullOrEmpty(target.Service))))
+                    .Take(10).ToArray()
+            };
         }
         catch
         {

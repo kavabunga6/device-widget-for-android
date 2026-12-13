@@ -1,7 +1,7 @@
 <Window x:Class="AndroidWidget.Desktop.WirelessAdbWindow"
         xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Wi-Fi ADB" Icon="/Assets/AppIcon.png"
-        Width="580" Height="760" CanResize="False" WindowStartupLocation="CenterOwner"
+        Width="594" Height="764" MinWidth="536" MinHeight="460" WindowStartupLocation="CenterOwner"
         Background="Transparent" TransparencyLevelHint="Transparent" WindowDecorations="None">
   <Window.Styles>
     <Style Selector="Border.card">
@@ -29,11 +29,17 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
       <Setter Property="CornerRadius" Value="9" />
     </Style>
+    <Style Selector="TextBlock.feedback">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.feedback.error">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
   </Window.Styles>
 
   <Border CornerRadius="18" Background="{DynamicResource WindowSurface}"
           BorderBrush="{DynamicResource Border}" BorderThickness="1">
-    <Grid RowDefinitions="44,*">
+    <Grid RowDefinitions="44,*,Auto">
       <Grid Margin="14,0,10,0" ColumnDefinitions="Auto,*,Auto" PointerPressed="TitleBar_PointerPressed">
         <Border Width="22" Height="28" CornerRadius="7" BorderBrush="#326BB5"
                 BorderThickness="1.4" VerticalAlignment="Center">
@@ -44,14 +50,15 @@
           <TextBlock Text="Wi-Fi ADB" FontSize="11" Foreground="{DynamicResource Primary}" />
           <TextBlock x:Name="VersionText" FontSize="9" Foreground="{DynamicResource Secondary}" />
         </StackPanel>
-        <Button Grid.Column="2" Width="34" Height="34" Padding="0" CornerRadius="17"
+        <Button Grid.Column="2" AutomationProperties.Name="Закрыть" Width="34" Height="34" Padding="0" CornerRadius="17"
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                 Background="{DynamicResource MutedSurface}" Click="CloseButton_Click">
           <Viewbox Width="12" Height="12"><Canvas Width="12" Height="12"><Path Data="M 1.5,1.5 L 10.5,10.5 M 10.5,1.5 L 1.5,10.5" Stroke="{DynamicResource Primary}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox>
         </Button>
       </Grid>
 
-      <Grid Grid.Row="1" Margin="22,14,22,22" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+      <ScrollViewer Grid.Row="1">
+        <StackPanel Margin="20,10,20,8">
         <StackPanel>
           <TextBlock Text="Беспроводная отладка" FontSize="23" FontWeight="SemiBold"
                      Foreground="{DynamicResource Primary}" />
@@ -59,45 +66,54 @@
                      Text="На телефоне откройте Для разработчиков → Беспроводная отладка → Сопряжение устройства с помощью QR-кода." />
         </StackPanel>
 
-        <Border Grid.Row="1" Classes="card" Margin="0,18,0,0">
-          <Grid ColumnDefinitions="210,*">
+        <Border Classes="card" Margin="0,18,0,0">
+          <Grid ColumnDefinitions="194,*">
             <Border Width="194" Height="194" Padding="7" CornerRadius="12" Background="White"
                     HorizontalAlignment="Left">
-              <Image x:Name="QrImage" Width="180" Height="180" Stretch="Uniform" />
+              <Grid>
+                <Image x:Name="QrImage" Width="180" Height="180" Stretch="Uniform" />
+                <TextBlock x:Name="QrPlaceholder" Text="QR-код недействителен" FontSize="12"
+                           Foreground="#525966" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid>
             </Border>
             <StackPanel Grid.Column="1" Margin="18,4,0,0" VerticalAlignment="Center">
-              <TextBlock Text="Сканируйте — и готово" FontSize="17" FontWeight="SemiBold"
+              <TextBlock Text="Подключение по QR" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold"
                          Foreground="{DynamicResource Primary}" />
-              <TextBlock Margin="0,9,0,0" FontSize="11" Foreground="{DynamicResource Secondary}"
-                         TextWrapping="Wrap"
-                         Text="Адрес, порт и защищённый код уже находятся внутри QR. После сканирования приложение само выполнит сопряжение и подключит телефон." />
-              <Button x:Name="NewQrButton" Classes="action" Margin="0,16,0,0"
-                      HorizontalAlignment="Left" Content="Новый QR-код" Click="NewQrButton_Click" />
+              <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="{DynamicResource Secondary}"
+                         TextWrapping="Wrap" Text="Оба устройства должны быть в одной сети. После сканирования виджет проверит связь с телефоном." />
+              <TextBlock x:Name="CountdownText" Margin="0,10,0,0" FontSize="12" Foreground="{DynamicResource Primary}" />
+              <WrapPanel Margin="0,8,0,0">
+                <Button x:Name="NewQrButton" Classes="action" Margin="0,0,6,4" Padding="10,0"
+                        Content="Новый QR" Click="NewQrButton_Click" />
+                <Button x:Name="RetryButton" Classes="action" Padding="10,0" Content="Повторить подключение"
+                        Margin="0,0,0,4" IsVisible="False" Click="RetryButton_Click" />
+                <Button x:Name="StopQrButton" Classes="action" Padding="10,0" Content="Стоп"
+                        Margin="0,0,0,4" Click="StopQrButton_Click" />
+              </WrapPanel>
             </StackPanel>
           </Grid>
         </Border>
 
-        <Border Grid.Row="2" Classes="card" Margin="0,12,0,0">
+        <Border Classes="card" Margin="0,12,0,0">
           <StackPanel>
-            <TextBlock Text="Ручное сопряжение · запасной вариант" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" />
-            <TextBlock Margin="0,5,0,0" FontSize="10" Foreground="{DynamicResource Secondary}"
+            <TextBlock Text="Ручное сопряжение" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" />
+            <TextBlock Margin="0,5,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Secondary}"
                        Text="Введите адрес сопряжения и шестизначный код с телефона." />
             <Grid Margin="0,12,0,0" ColumnDefinitions="*,112,Auto">
               <TextBox x:Name="PairEndpointText" Classes="endpoint" PlaceholderText="192.168.1.20:37123" />
               <TextBox x:Name="PairCodeText" Grid.Column="1" Classes="endpoint" Margin="8,0,0,0"
-                       PlaceholderText="6 цифр" MaxLength="6" />
+                       PasswordChar="●" PlaceholderText="6 цифр" MaxLength="6" />
               <Button x:Name="PairButton" Grid.Column="2" Classes="action" Margin="8,0,0,0"
                       Content="Сопрячь" Click="PairButton_Click" />
             </Grid>
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="3" Classes="card" Margin="0,12,0,0">
+        <Border Classes="card" Margin="0,12,0,0">
           <StackPanel>
             <TextBlock Text="Ручное подключение" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" />
-            <TextBlock Margin="0,5,0,0" FontSize="10" Foreground="{DynamicResource Secondary}"
-                       TextWrapping="Wrap"
-                       Text="Вернитесь на основной экран беспроводной отладки: порт подключения обычно отличается от порта сопряжения." />
+            <TextBlock Margin="0,5,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Secondary}"
+                       Text="Возьмите адрес с основного экрана беспроводной отладки. Порт обычно отличается от порта сопряжения." />
             <Grid Margin="0,12,0,0" ColumnDefinitions="*,Auto">
               <TextBox x:Name="ConnectEndpointText" Classes="endpoint" PlaceholderText="192.168.1.20:39555" />
               <Button x:Name="ConnectButton" Grid.Column="1" Classes="action" Margin="8,0,0,0"
@@ -106,11 +122,12 @@
           </StackPanel>
         </Border>
 
-        <TextBlock x:Name="StatusText" Grid.Row="4" Margin="2,14,2,0" FontSize="10.5"
-                   Foreground="{DynamicResource Secondary}" TextWrapping="Wrap" />
-
-        <Button Grid.Row="5" Classes="action" Content="Готово" Width="104"
-                HorizontalAlignment="Right" Margin="0,14,0,0" Click="CloseButton_Click" />
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="20,6,20,16">
+        <TextBlock x:Name="StatusText" Classes="feedback" FontSize="12" VerticalAlignment="Center"
+                   MaxLines="4" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+        <Button Grid.Column="1" Classes="action" Content="Готово" Width="100" Click="CloseButton_Click" />
       </Grid>
     </Grid>
   </Border>

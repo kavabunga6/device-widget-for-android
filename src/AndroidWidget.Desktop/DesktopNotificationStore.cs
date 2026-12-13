@@ -5,7 +5,12 @@ namespace AndroidWidget.Desktop;
 internal sealed record DesktopNotificationItem(
     Guid Id,
     string Message,
-    long PostedAtUnixMilliseconds);
+    long PostedAtUnixMilliseconds,
+    string? DeviceKey = null,
+    string? DeviceName = null,
+    string? Kind = null,
+    bool IsError = false,
+    Guid? OperationId = null);
 
 internal sealed class DesktopNotificationState
 {
@@ -18,14 +23,16 @@ internal enum DesktopNotificationChangeKind
     Added,
     Read,
     Removed,
-    Cleared
+    Pruned,
+    Cleared,
+    SaveFailed
 }
 
 internal sealed record DesktopNotificationChange(DesktopNotificationChangeKind Kind, Guid? ItemId = null);
 
 internal sealed class DesktopNotificationStore
 {
-    internal const int CurrentVersion = 2;
+    internal const int CurrentVersion = 3;
     private const int MaximumItems = 200;
     private const int MaximumMessageLength = 4096;
     private const long MinimumUnixMilliseconds = -62135596800000;
@@ -35,9 +42,9 @@ internal sealed class DesktopNotificationStore
     private readonly string _path;
     private DesktopNotificationState _state;
 
-    public DesktopNotificationStore()
+    public DesktopNotificationStore(string? directory = null)
     {
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        directory ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "AndroidWidget");
         _path = Path.Combine(directory, "widget-notification-history.json");
         (_state, var migrated) = Load(_path);
@@ -46,8 +53,10 @@ internal sealed class DesktopNotificationStore
     }
 
     public event EventHandler<DesktopNotificationChange>? Changed;
+    public bool SaveFailed { get; private set; }
 
-    public Guid? Add(string message)
+    public Guid? Add(string message, string? deviceKey = null, string? deviceName = null,
+        string? kind = null, bool isError = false, Guid? operationId = null)
     {
         var normalized = NormalizeMessage(message);
         if (normalized is null)
@@ -55,16 +64,23 @@ internal sealed class DesktopNotificationStore
         var id = Guid.NewGuid();
         lock (_gate)
         {
+            if (operationId.HasValue && _state.Items.Any(item => item.OperationId == operationId))
+                return null;
             var previousItems = _state.Items.ToList();
             _state.Items.Insert(0, new DesktopNotificationItem(id, normalized,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), deviceKey, deviceName, kind, isError, operationId));
             if (_state.Items.Count > MaximumItems)
                 _state.Items.RemoveRange(MaximumItems, _state.Items.Count - MaximumItems);
             if (!Persist())
             {
                 _state.Items = previousItems;
-                return null;
+                id = Guid.Empty;
             }
+        }
+        if (id == Guid.Empty)
+        {
+            Changed?.Invoke(this, new(DesktopNotificationChangeKind.SaveFailed));
+            return null;
         }
         Changed?.Invoke(this, new DesktopNotificationChange(DesktopNotificationChangeKind.Added, id));
         return id;
@@ -101,23 +117,23 @@ internal sealed class DesktopNotificationStore
         return true;
     }
 
-    public int Clear()
+    public int Clear(IReadOnlySet<Guid>? ids = null)
     {
         int removed;
         lock (_gate)
         {
-            removed = _state.Items.Count;
-            if (_state.Items.Count == 0)
+            removed = ids is null ? _state.Items.Count : _state.Items.Count(item => ids.Contains(item.Id));
+            if (removed == 0)
                 return 0;
             var previousItems = _state.Items;
-            _state.Items = [];
+            _state.Items = ids is null ? [] : previousItems.Where(item => !ids.Contains(item.Id)).ToList();
             if (!Persist())
             {
                 _state.Items = previousItems;
                 return 0;
             }
         }
-        Changed?.Invoke(this, new DesktopNotificationChange(DesktopNotificationChangeKind.Cleared));
+        Changed?.Invoke(this, new DesktopNotificationChange(ids is null ? DesktopNotificationChangeKind.Cleared : DesktopNotificationChangeKind.Pruned));
         return removed;
     }
 
@@ -132,10 +148,12 @@ internal sealed class DesktopNotificationStore
             File.WriteAllText(temporaryPath, JsonSerializer.Serialize(_state, JsonOptions));
             File.Move(temporaryPath, _path, overwrite: true);
             temporaryPath = null;
+            SaveFailed = false;
             return true;
         }
         catch
         {
+            SaveFailed = true;
             // Mutations are committed only after the replacement file is safely written.
             return false;
         }
@@ -184,7 +202,7 @@ internal sealed class DesktopNotificationStore
                 }
                 if (!string.Equals(message, item.Message, StringComparison.Ordinal))
                     migrated = true;
-                items.Add(new DesktopNotificationItem(id, message, item.PostedAtUnixMilliseconds));
+                items.Add(item with { Id = id, Message = message });
                 if (items.Count == MaximumItems)
                 {
                     if ((state.Items?.Count ?? 0) > MaximumItems)

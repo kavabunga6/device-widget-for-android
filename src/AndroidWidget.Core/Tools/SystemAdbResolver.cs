@@ -19,23 +19,28 @@ public static class SystemAdbResolver
 
     private static string? FindRunningAdb()
     {
-        foreach (var process in Process.GetProcessesByName("adb"))
+        var candidates = Process.GetProcessesByName("adb");
+        try
         {
-            using (process)
+            foreach (var process in candidates)
             {
                 try
                 {
-                    var path = process.MainModule?.FileName;
-                    if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                        return Path.GetFullPath(path);
+                    using var module = process.MainModule;
+                    var path = module?.FileName;
+                    if (!string.IsNullOrWhiteSpace(path) && File.Exists(path)) return Path.GetFullPath(path);
                 }
                 catch
                 {
-                    // Process may exit or deny module inspection between enumeration and lookup.
+                    // A client can exit between enumeration and lookup.
                 }
             }
+            return null;
         }
-        return null;
+        finally
+        {
+            foreach (var process in candidates) process.Dispose();
+        }
     }
 
     private static string? ResolveCandidate(string? candidate)

@@ -58,7 +58,8 @@ VersionInfoVersion={#MyNumericVersion}
 VersionInfoCompany={#MyPublisher}
 VersionInfoDescription={#MyAppName} installer
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion={#MyAppVersion}
+VersionInfoProductVersion={#MyNumericVersion}
+VersionInfoProductTextVersion={#MyAppVersion}
 
 #if MyArchitecture == "win-arm64"
 ArchitecturesAllowed=arm64

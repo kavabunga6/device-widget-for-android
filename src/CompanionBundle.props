@@ -1,0 +1,38 @@
+<Project>
+  <!-- Release packages use one reviewed, signed APK for every desktop platform. -->
+  <PropertyGroup>
+    <CompanionRoot>$(MSBuildThisFileDirectory)../companion-android</CompanionRoot>
+    <CompanionVersion>$(CompanionRoot)/version.properties</CompanionVersion>
+    <CompanionVendor>$(MSBuildThisFileDirectory)../vendor/DeviceWidget-Companion</CompanionVendor>
+    <CompanionApk Condition="'$(Configuration)' != 'Debug'">$(CompanionVendor).apk</CompanionApk>
+    <CompanionDebugDir>$(CompanionRoot)/app/build/outputs/apk/debug</CompanionDebugDir>
+  </PropertyGroup>
+  <!-- Debug builds may omit the APK. Don't describe a stale debug build as the current version. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' And Exists('$(CompanionDebugDir)/app-debug.apk') And Exists('$(CompanionDebugDir)/output-metadata.json')">
+    <CompanionMetadata>$([System.IO.File]::ReadAllText('$(CompanionDebugDir)/output-metadata.json'))</CompanionMetadata>
+    <CompanionVersionCode>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(CompanionVersion)')), '(?s).*?VERSION_CODE=(\d+).*', '$1'))</CompanionVersionCode>
+    <CompanionApk Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(CompanionMetadata)', '&quot;versionCode&quot;\s*:\s*$(CompanionVersionCode)\b')) And $(CompanionMetadata.Contains('app-debug.apk'))">$(CompanionDebugDir)/app-debug.apk</CompanionApk>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(CompanionApk)" Condition="'$(CompanionApk)' != ''"
+                      LogicalName="$(RootNamespace).Bundled.DeviceWidget-Companion.apk" />
+    <EmbeddedResource Include="$(CompanionVersion)" LogicalName="$(RootNamespace).Bundled.companion-version.properties" />
+  </ItemGroup>
+
+  <Target Name="VerifyReleaseCompanion" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' != 'Debug'">
+    <Error Condition="!Exists('$(CompanionApk)') Or !Exists('$(CompanionVendor).properties')"
+           Text="A signed companion APK and its manifest are required. Run tools/companion_release.ps1." />
+    <ReadLinesFromFile File="$(CompanionVersion)">
+      <Output TaskParameter="Lines" ItemName="_AndroidVersion" />
+    </ReadLinesFromFile>
+    <ReadLinesFromFile File="$(CompanionVendor).properties">
+      <Output TaskParameter="Lines" ItemName="_CompanionRelease" />
+    </ReadLinesFromFile>
+    <GetFileHash Files="$(CompanionApk)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_CompanionDigest" />
+    </GetFileHash>
+    <Error Condition="'@(_CompanionRelease)' != '@(_AndroidVersion);SHA256=$(_CompanionDigest)'"
+           Text="The signed companion APK, SHA-256 or Android version has changed. Refresh the release bundle with tools/companion_release.ps1." />
+  </Target>
+</Project>

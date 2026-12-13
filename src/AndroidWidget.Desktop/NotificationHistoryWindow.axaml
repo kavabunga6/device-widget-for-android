@@ -1,111 +1,181 @@
 <Window x:Class="AndroidWidget.Desktop.NotificationHistoryWindow"
         xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="События виджета" Icon="/Assets/AppIcon.png"
-        Width="420" Height="460" MinWidth="360" MinHeight="300"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource WindowSurface}">
+        Width="740" Height="390" MinWidth="420" MinHeight="258" WindowStartupLocation="CenterOwner"
+        Background="Transparent" TransparencyLevelHint="Transparent" WindowDecorations="None"
+        Foreground="{DynamicResource Primary}" FontSize="14" CanResize="True">
   <Window.Styles>
-    <Style Selector="Button.action">
-      <Setter Property="Height" Value="38" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Background" Value="{DynamicResource Accent}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="White" />
-    </Style>
-    <Style Selector="Border.notificationCard">
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Background" Value="{DynamicResource Surface}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
-      <Setter Property="BorderThickness" Value="1" />
-    </Style>
-    <Style Selector="Button.rowSurface">
-      <Setter Property="Padding" Value="14" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
+    <Style Selector="ComboBox">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="Foreground" Value="{DynamicResource Primary}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="Padding" Value="12,4,8,4" />
     </Style>
-    <Style Selector="Button.rowSurface:pointerover">
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Path.icon">
+      <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.logRow">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Grid.logRow:pointerover, Grid.logRow:focus-within">
       <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
     </Style>
-    <Style Selector="Button.notificationDelete">
-      <Setter Property="Width" Value="32" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="8" />
-      <Setter Property="Margin" Value="0,8,8,0" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Background" Value="Transparent" />
+    <Style Selector="Button.logLine">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="16,0,4,0" />
       <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.logLine:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.logLine TextBlock">
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource Primary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="MaxLines" Value="1" />
+    </Style>
+    <Style Selector="Button.logLine TextBlock.time">
       <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="Button.logLine TextBlock.device">
+      <Setter Property="Width" Value="100" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.logLine TextBlock.marker">
+      <Setter Property="Foreground" Value="{DynamicResource Positive}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Width" Value="24" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.logLine.error TextBlock.marker, Button.logLine.error TextBlock.message">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="Grid.logRow Button.icon">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Opacity" Value="0" />
       <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
-    <Style Selector="Button.notificationDelete:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+    <Style Selector="Grid.logRow:pointerover Button.icon, Grid.logRow:focus-within Button.icon">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.delete:pointerover">
       <Setter Property="Foreground" Value="{DynamicResource Error}" />
     </Style>
-    <Style Selector="Grid.notificationRow:pointerover Button.notificationDelete">
-      <Setter Property="Opacity" Value="1" />
-      <Setter Property="IsHitTestVisible" Value="True" />
+    <Style Selector="Window.compact TextBlock.wideOnly">
+      <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="Grid.notificationRow:focus-within Button.notificationDelete">
-      <Setter Property="Opacity" Value="1" />
-      <Setter Property="IsHitTestVisible" Value="True" />
+    <Style Selector="Window.compact Button.logLine TextBlock.device">
+      <Setter Property="Width" Value="88" />
     </Style>
   </Window.Styles>
-  <Grid Margin="20" RowDefinitions="Auto,*,Auto">
-    <Grid ColumnDefinitions="*,Auto">
-      <StackPanel>
-        <TextBlock Text="События виджета" FontSize="23" FontWeight="SemiBold"
-                   Foreground="{DynamicResource Primary}" />
-        <TextBlock x:Name="SubtitleText" Margin="0,5,0,0" FontSize="11"
-                   Foreground="{DynamicResource Secondary}" />
-      </StackPanel>
-      <Button x:Name="ClearButton" Grid.Column="1" Classes="action" Content="Очистить" IsVisible="False"
-              VerticalAlignment="Center" Click="ClearButton_Click" />
-    </Grid>
-    <ScrollViewer Grid.Row="1" Margin="0,18,0,0" VerticalScrollBarVisibility="Auto">
-      <Grid>
-        <ItemsControl x:Name="HistoryItems">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Classes="notificationCard" Margin="0,0,0,8">
-                <Grid Classes="notificationRow">
-                  <Button Classes="rowSurface" Click="NotificationCard_Click"
-                          AutomationProperties.Name="{Binding AutomationName}">
-                    <Grid Margin="0,0,34,0" RowDefinitions="Auto,Auto">
-                      <TextBlock Text="{Binding PostedAtText}" FontSize="11"
-                                 Foreground="{DynamicResource Secondary}" />
-                      <TextBlock Grid.Row="1" Text="{Binding Message}" Margin="0,8,0,0"
-                                 FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
-                                 Foreground="{DynamicResource Primary}" />
-                    </Grid>
-                  </Button>
-                  <Button Classes="notificationDelete" Click="DeleteNotification_Click"
-                          ToolTip.Tip="Удалить" AutomationProperties.Name="{Binding DeleteAutomationName}">
-                    <Viewbox Width="14" Height="14">
-                      <Canvas Width="14" Height="14">
-                        <Path Data="M 2,2 L 12,12 M 12,2 L 2,12" Stroke="{Binding $parent[Button].Foreground}"
-                              StrokeThickness="1.8" StrokeLineCap="Round" />
-                      </Canvas>
-                    </Viewbox>
-                  </Button>
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <Border x:Name="EmptyState" Classes="notificationCard" MinHeight="130" IsVisible="False"
-                Focusable="True" AutomationProperties.Name="Событий больше нет">
-          <TextBlock Text="Пока пусто" HorizontalAlignment="Center" VerticalAlignment="Center"
-                     FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Primary}" />
+  <Border Background="{DynamicResource WindowSurface}" BorderBrush="{DynamicResource Border}"
+          BorderThickness="1" CornerRadius="16" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+      <Grid Margin="16,10,10,10" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <Border Background="Transparent" PointerPressed="TitleBar_PointerPressed">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Path Data="M2 4 L8 10 L2 16 M10 16 H18" Width="20" Height="20"
+                  VerticalAlignment="Center" Stroke="{DynamicResource Accent}" StrokeLineCap="Round"
+                  StrokeJoin="Round" StrokeThickness="2" />
+            <TextBlock Text="События виджета" FontSize="19" FontWeight="SemiBold" />
+          </StackPanel>
         </Border>
+        <Button x:Name="ClearButton" Grid.Column="1" Classes="panelAction" Padding="12,0"
+                Content="Очистить" Click="ClearButton_Click" />
+        <Button Grid.Column="2" Classes="icon" Click="CloseButton_Click"
+                ToolTip.Tip="Закрыть (Esc)" AutomationProperties.Name="Закрыть">
+          <Path Classes="icon" Data="M3 3 L15 15 M15 3 L3 15" Width="18" Height="18" />
+        </Button>
       </Grid>
-    </ScrollViewer>
-    <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,12,0,0" FontSize="10.5" IsVisible="False"
-               Foreground="{DynamicResource Secondary}" />
-  </Grid>
+      <Grid Grid.Row="1" Margin="16,0,16,14" ColumnDefinitions="*,*" ColumnSpacing="10">
+        <ComboBox x:Name="DeviceFilter" AutomationProperties.Name="Устройство" ToolTip.Tip="{Binding SelectedItem.Name, RelativeSource={RelativeSource Self}}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox x:Name="KindFilter" Grid.Column="1" AutomationProperties.Name="Тип события" />
+      </Grid>
+      <Border Grid.Row="2" Background="{DynamicResource InputSurface}" BorderBrush="{DynamicResource Border}"
+              BorderThickness="0,1">
+        <Grid>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="HistoryItems" Margin="0,6" AutomationProperties.Name="Журнал событий">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Classes="logRow" ColumnDefinitions="*,Auto,Auto">
+                    <Button x:Name="LineButton" Classes="logLine" Classes.error="{Binding IsError}" Click="LogLine_Click"
+                            AutomationProperties.Name="{Binding AutomationName}">
+                      <ToolTip.Tip>
+                        <TextBlock Text="{Binding #LineButton.DataContext.FullText}" MaxWidth="480" MaxLines="16"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                      </ToolTip.Tip>
+                      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*">
+                        <TextBlock Classes="time wideOnly" Text="{Binding Date}" Margin="0,0,8,0" />
+                        <TextBlock Classes="time" Grid.Column="1" Text="{Binding Time}" />
+                        <TextBlock Classes="marker" Grid.Column="2" Text="{Binding Marker}" />
+                        <TextBlock Classes="device" Grid.Column="3" Text="{Binding Device}" IsVisible="{Binding ShowDevice}" />
+                        <TextBlock Classes="message" Grid.Column="4" Text="{Binding Message}" />
+                      </Grid>
+                    </Button>
+                    <Button Grid.Column="1" Classes="icon" Click="CopyLine_Click"
+                            ToolTip.Tip="Копировать строку" AutomationProperties.Name="Копировать строку">
+                      <Path Classes="icon" Data="M5 5 H14 V15 H5 Z M2 11 V2 H11" Width="16" Height="16" />
+                    </Button>
+                    <Button Grid.Column="2" Classes="icon delete" Margin="0,0,12,0" Click="DeleteNotification_Click"
+                            ToolTip.Tip="Удалить" AutomationProperties.Name="{Binding DeleteAutomationName}">
+                      <Path Classes="icon" Data="M3 3 L13 13 M13 3 L3 13" Width="16" Height="16" />
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Focusable="True" Classes="subtle" IsVisible="False" />
+        </Grid>
+      </Border>
+      <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="16,8,24,9">
+        <TextBlock x:Name="SubtitleText" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+        <TextBlock x:Name="StatusText" Grid.Column="1" Classes="subtle" TextAlignment="Right" FontSize="12"
+                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </Grid>
+      <Border Grid.Row="3" Width="18" Height="18" Cursor="BottomRightCorner"
+              Background="Transparent" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+              PointerPressed="ResizeGrip_PointerPressed">
+        <Path Data="M2 12 L12 2 M7 12 L12 7" Opacity="0.5" Stroke="{DynamicResource Secondary}" StrokeThickness="1.25" />
+      </Border>
+    </Grid>
+  </Border>
 </Window>

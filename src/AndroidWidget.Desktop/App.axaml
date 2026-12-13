@@ -15,6 +15,12 @@
           <SolidColorBrush x:Key="Primary" Color="#F2F4F8" />
           <SolidColorBrush x:Key="Secondary" Color="#AEB3C0" />
           <SolidColorBrush x:Key="InputSurface" Color="#181A1E" />
+          <SolidColorBrush x:Key="Accent" Color="#A695FF" />
+          <SolidColorBrush x:Key="AccentSurface" Color="#383154" />
+          <SolidColorBrush x:Key="Error" Color="#FF929A" />
+          <SolidColorBrush x:Key="Positive" Color="#73D9AB" />
+          <SolidColorBrush x:Key="PositiveSurface" Color="#183D33" />
+          <SolidColorBrush x:Key="QuietButton" Color="#363940" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="WindowSurface" Color="#F4F5F8" />
@@ -26,14 +32,107 @@
           <SolidColorBrush x:Key="Primary" Color="#20242C" />
           <SolidColorBrush x:Key="Secondary" Color="#5D6574" />
           <SolidColorBrush x:Key="InputSurface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Accent" Color="#6242CD" />
+          <SolidColorBrush x:Key="AccentSurface" Color="#EDE8FF" />
+          <SolidColorBrush x:Key="Error" Color="#AF283D" />
+          <SolidColorBrush x:Key="Positive" Color="#116644" />
+          <SolidColorBrush x:Key="PositiveSurface" Color="#DBF5E9" />
+          <SolidColorBrush x:Key="QuietButton" Color="#EBEDF3" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
-      <SolidColorBrush x:Key="Accent" Color="#8A73FF" />
-      <SolidColorBrush x:Key="Error" Color="#FF6969" />
+      <SolidColorBrush x:Key="ActionSurface" Color="#6750D1" />
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Window.panelWindow">
+      <Setter Property="Background" Value="{DynamicResource WindowSurface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Primary}" />
+    </Style>
+    <Style Selector="Border.panelCard">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="14" />
+    </Style>
+    <Style Selector="TextBlock.subtle">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.problem">
+      <Setter Property="Foreground" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="TextBlock.connected">
+      <Setter Property="Foreground" Value="{DynamicResource Positive}" />
+    </Style>
+    <Style Selector="Button.panelAction">
+      <Setter Property="Background" Value="{DynamicResource QuietButton}" />
+      <Setter Property="Foreground" Value="{DynamicResource Primary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
+    <Style Selector="Button.panelAction.primary">
+      <Setter Property="Background" Value="{DynamicResource ActionSurface}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.panelAction.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#5741BE" />
+      <Setter Property="TextElement.Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.panelAction.primary:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#49369E" />
+    </Style>
+    <Style Selector="Button.panelAction.soft">
+      <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.panelAction.plain">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="Border.bubble">
+      <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.bubbleMessage">
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="TextBlock.bubbleText">
+      <Setter Property="Foreground" Value="{DynamicResource Primary}" />
+    </Style>
+    <Style Selector="Path.bubbleClose">
+      <Setter Property="Stroke" Value="{DynamicResource Primary}" />
+    </Style>
+    <Style Selector="Border.photoMat">
+      <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+    </Style>
+    <Style Selector="Border.photoCheck">
+      <Setter Property="Background" Value="{DynamicResource ActionSurface}" />
+    </Style>
+    <Style Selector="Path.photoPlaceholder">
+      <Setter Property="Stroke" Value="{DynamicResource Secondary}" />
+    </Style>
+    <Style Selector="ToggleButton.photoTile">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Primary}" />
+    </Style>
+    <Style Selector="ToggleButton.photoTile:pointerover /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="Background" Value="{DynamicResource QuietButton}" />
+    </Style>
+    <Style Selector="ToggleButton.photoTile:checked /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Primary}" />
+    </Style>
     <Style Selector="ListBox.remote-files ListBoxItem:selected /template/ ContentPresenter">
       <Setter Property="TextElement.Foreground" Value="White" />
     </Style>

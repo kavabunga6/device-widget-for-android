@@ -10,7 +10,31 @@ internal sealed class DesktopToolResolver
     private const string LicenseResource = "AndroidWidget.Desktop.Bundled.scrcpy-LICENSE.txt";
     private readonly Lazy<ToolPaths> _paths = new(Resolve);
 
-    public string Adb => SystemAdbResolver.Find() ?? _paths.Value.Adb;
+    private readonly object _gate = new();
+    private string? _adb;
+    private long _validUntil;
+    public string? CurrentAdb { get { lock (_gate) return _adb; } }
+    public string Adb
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_adb is null || Environment.TickCount64 >= _validUntil)
+                {
+                    _adb = SystemAdbResolver.Find() ?? _paths.Value.Adb;
+                    _validUntil = Environment.TickCount64 + 60_000;
+                }
+                return _adb;
+            }
+        }
+    }
+
+    public void InvalidateAdb()
+    {
+        lock (_gate) _validUntil = 0;
+    }
+
     public string Scrcpy => _paths.Value.Scrcpy;
 
     private static ToolPaths Resolve()

@@ -45,6 +45,17 @@ class CompanionConnectionService : Service() {
     private var socket: WebSocket? = null
     private var activeConfig: PairingConfig? = null
     private var authenticated = false
+    private var destroyed = false
+    private var reconnectDelay = RECONNECT_DELAY_MILLIS
+    private val reconnect = Runnable {
+        if (!destroyed && socket == null) activeConfig?.takeIf { it.authToken != null }?.let(::connect)
+    }
+    private val helloTimeout = Runnable {
+        if (!destroyed && !authenticated) socket?.let {
+            handleDisconnect(it, "Компьютер не ответил вовремя")
+            it.cancel()
+        }
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val statusUpdate = object : Runnable {
         override fun run() {
@@ -70,34 +81,63 @@ class CompanionConnectionService : Service() {
             publishState("Ошибка ссылки: ${it.message}")
             null
         }
-        if (config != null)
-            connect(config)
-        else
+        if (config != null) {
+            // An activity recreated during pairing must not replace its socket with a saved one.
+            if (pairingUri.isNullOrBlank() && socket != null && (activeConfig?.pairingCode != null || activeConfig == config)) {
+                publishState(if (authenticated) "Подключено к ${config.host}" else "Идёт подключение…")
+            } else {
+                reconnectDelay = RECONNECT_DELAY_MILLIS
+                connect(config)
+            }
+        } else if (socket == null) {
             publishState("Создайте код на компьютере и вставьте ссылку")
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        destroyed = true
+        currentState = null
+        activeConfig = null
         authenticated = false
         CompanionBus.detach()
         mainHandler.removeCallbacksAndMessages(null)
         val closingSocket = socket
         socket = null
-        closingSocket?.close(1000, "Service stopped")
-        client?.dispatcher?.executorService?.shutdown()
+        closingSocket?.cancel()
+        releaseClient()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun releaseClient() {
+        client?.connectionPool?.evictAll()
+        client?.dispatcher?.executorService?.shutdown()
+        client = null
+    }
+
     private fun connect(config: PairingConfig) {
+        if (destroyed) return
+        mainHandler.removeCallbacks(reconnect)
+        mainHandler.removeCallbacks(statusUpdate)
+        mainHandler.removeCallbacks(helloTimeout)
         activeConfig = config
         authenticated = false
         CompanionBus.detach()
-        socket?.cancel()
-        client?.dispatcher?.executorService?.shutdown()
+        val previous = socket
+        socket = null
+        previous?.cancel()
+        releaseClient()
         publishState("Подключение к ${config.host}…")
 
+        runCatching { openSocket(config) }.onFailure {
+            releaseClient()
+            publishState("Не удалось открыть соединение. Проверьте ссылку сопряжения.")
+        }
+    }
+
+    private fun openSocket(config: PairingConfig) {
         val trustManager = FingerprintTrustManager(config.fingerprint)
         val sslContext = SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustManager), SecureRandom())
@@ -111,29 +151,43 @@ class CompanionConnectionService : Service() {
             .build()
         val request = Request.Builder().url(config.socketUrl).build()
         socket = client!!.newWebSocket(request, Listener(config))
+        mainHandler.postDelayed(helloTimeout, 20_000L)
+    }
+
+    // OkHttp callbacks may arrive after cancel(). Check ownership on the same thread that switches sessions.
+    private inline fun forCurrent(webSocket: WebSocket, crossinline action: () -> Unit) {
+        mainHandler.post {
+            if (!destroyed && socket === webSocket) action()
+        }
     }
 
     private inner class Listener(private val config: PairingConfig) : WebSocketListener() {
-        override fun onOpen(webSocket: WebSocket, response: Response) {
+        override fun onOpen(webSocket: WebSocket, response: Response) = forCurrent(webSocket) {
             val credential = config.pairingCode ?: config.authToken.orEmpty()
             val mode = if (config.pairingCode != null) "pair" else "auth"
             webSocket.send(buildHello(mode, credential).toString())
         }
 
-        override fun onMessage(webSocket: WebSocket, text: String) {
-            if (authenticated)
-                return
-            val response = runCatching { JSONObject(text) }.getOrNull() ?: return
-            if (!response.optBoolean("accepted")) {
-                publishState(response.optString("error", "Компьютер отклонил подключение"))
-                webSocket.close(1008, "Authentication rejected")
-                return
+        override fun onMessage(webSocket: WebSocket, text: String) = forCurrent(webSocket) {
+            if (authenticated) return@forCurrent
+            val response = runCatching { JSONObject(text) }.getOrNull()
+            if (response == null || !response.optBoolean("accepted")) {
+                reject(webSocket, if (config.pairingCode != null)
+                    "Код не принят или истёк. Создайте новый код на компьютере."
+                else "Сопряжение отклонено. Откройте «Новый код» в виджете.")
+                return@forCurrent
             }
 
-            response.optString("authToken").takeIf { it.isNotBlank() }?.let { token ->
-                store.saveAuthenticated(config, token)
+            if (config.pairingCode != null) {
+                val token = response.optString("authToken").takeUnless { response.isNull("authToken") || it.isBlank() }
+                if (token == null || runCatching { store.saveAuthenticated(config, token) }.isFailure) {
+                    reject(webSocket, "Не удалось сохранить сопряжение. Создайте новый код на компьютере.")
+                    return@forCurrent
+                }
                 activeConfig = config.copy(pairingCode = null, authToken = token)
             }
+            mainHandler.removeCallbacks(helloTimeout)
+            reconnectDelay = RECONNECT_DELAY_MILLIS
             authenticated = true
             CompanionBus.attach { payload -> webSocket.send(payload) }
             publishState("Подключено к ${config.host}")
@@ -144,28 +198,42 @@ class CompanionConnectionService : Service() {
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-            webSocket.close(code, reason)
+            webSocket.close(1000, "Closing")
         }
 
-        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = forCurrent(webSocket) {
             handleDisconnect(webSocket, "Соединение закрыто")
         }
 
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            handleDisconnect(webSocket, "Нет связи: ${t.message ?: "ошибка сети"}")
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = forCurrent(webSocket) {
+            handleDisconnect(webSocket, "Нет связи с компьютером")
         }
     }
 
+    private fun reject(webSocket: WebSocket, message: String) {
+        activeConfig = null
+        handleDisconnect(webSocket, message)
+        webSocket.cancel()
+    }
+
     private fun handleDisconnect(disconnectedSocket: WebSocket, message: String) {
-        if (socket !== disconnectedSocket)
-            return
+        if (destroyed || socket !== disconnectedSocket) return
         socket = null
         authenticated = false
         CompanionBus.detach()
         mainHandler.removeCallbacks(statusUpdate)
-        publishState(message)
-        val saved = store.loadAuthenticated() ?: return
-        mainHandler.postDelayed({ if (socket == null) connect(saved) }, RECONNECT_DELAY_MILLIS)
+        mainHandler.removeCallbacks(helloTimeout)
+        mainHandler.removeCallbacks(reconnect)
+        releaseClient()
+        if (activeConfig?.authToken.isNullOrBlank()) {
+            publishState(if (activeConfig?.pairingCode != null)
+                "$message. Проверьте подключение в виджете и запросите новый код."
+            else message)
+            return
+        }
+        publishState("$message. Повтор через ${reconnectDelay / 1000} с.")
+        mainHandler.postDelayed(reconnect, reconnectDelay)
+        reconnectDelay = (reconnectDelay * 2).coerceAtMost(60_000L)
     }
 
     private fun buildHello(mode: String, credential: String): JSONObject {
@@ -217,6 +285,7 @@ class CompanionConnectionService : Service() {
     }
 
     private fun publishState(message: String) {
+        currentState = message
         promoteToForeground(message)
         sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra(EXTRA_STATE, message))
     }
@@ -267,6 +336,9 @@ class CompanionConnectionService : Service() {
     }
 
     companion object {
+        @Volatile
+        var currentState: String? = null
+            private set
         const val ACTION_STATE_CHANGED = "dev.androidwidget.companion.STATE_CHANGED"
         const val EXTRA_STATE = "state"
         private const val EXTRA_PAIRING_URI = "pairing_uri"

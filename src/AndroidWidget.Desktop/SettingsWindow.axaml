@@ -1,73 +1,498 @@
 <Window x:Class="AndroidWidget.Desktop.SettingsWindow"
-        xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Настройки Device Widget" Icon="/Assets/AppIcon.png"
-        Width="440" Height="650" CanResize="False" WindowStartupLocation="CenterOwner"
-        Background="Transparent" TransparencyLevelHint="Transparent" WindowDecorations="None">
+        xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Настройки · Device Widget" Icon="/Assets/AppIcon.png"
+        Width="802" Height="636" MinWidth="480" MinHeight="414" WindowStartupLocation="CenterScreen"
+        Background="Transparent" TransparencyLevelHint="Transparent" WindowDecorations="None"
+        Foreground="{DynamicResource Primary}" FontSize="14" CanResize="True">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="SettingsLine" Color="#3B3E46" />
+          <SolidColorBrush x:Key="SettingsRail" Color="#191B20" />
+          <SolidColorBrush x:Key="SettingsWash" Color="#302C42" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="SettingsLine" Color="#DDE0EA" />
+          <SolidColorBrush x:Key="SettingsRail" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SettingsWash" Color="#E9E4FF" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#6C52D6" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#7F64E6" />
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#6046C4" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#6C52D6" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="White" />
+    </ResourceDictionary>
+  </Window.Resources>
   <Window.Styles>
-    <Style Selector="Border.card">
-      <Setter Property="Padding" Value="14"/><Setter Property="CornerRadius" Value="13"/>
-      <Setter Property="Background" Value="{DynamicResource Surface}"/><Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-    </Style>
-    <Style Selector="Button.action">
-      <Setter Property="Height" Value="36"/><Setter Property="CornerRadius" Value="10"/>
-      <Setter Property="Background" Value="{DynamicResource MutedSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
-      <Setter Property="Foreground" Value="{DynamicResource Primary}"/>
-      <Setter Property="Padding" Value="14,0"/>
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-    </Style>
+    <StyleInclude Source="avares://DeviceWidget/SettingsStyles.axaml" />
   </Window.Styles>
-  <Border CornerRadius="18" Background="{DynamicResource WindowSurface}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-    <Grid RowDefinitions="43,*,60">
-      <Grid Margin="14,0,10,0" ColumnDefinitions="Auto,*,Auto" PointerPressed="TitleBar_PointerPressed">
-        <Border Width="22" Height="28" CornerRadius="7" BorderBrush="#8A73FF" BorderThickness="1.4"
-                VerticalAlignment="Center"><TextBlock Text="▯" Foreground="#8A73FF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <StackPanel Grid.Column="1" Margin="8,7,0,0">
-          <TextBlock Text="Настройки" FontSize="11" Foreground="{DynamicResource Primary}"/>
-          <TextBlock x:Name="VersionText" FontSize="9" Foreground="{DynamicResource Secondary}"/>
-        </StackPanel>
-        <Button Grid.Column="2" Width="34" Height="34" Padding="0" CornerRadius="17"
-                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                Background="{DynamicResource MutedSurface}" Click="CloseButton_Click">
-          <Viewbox Width="12" Height="12"><Canvas Width="12" Height="12"><Path Data="M 1.5,1.5 L 10.5,10.5 M 10.5,1.5 L 1.5,10.5" Stroke="{DynamicResource Primary}" StrokeThickness="1.8" StrokeLineCap="Round"/></Canvas></Viewbox>
-        </Button>
-      </Grid>
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="27,17,27,10">
-          <TextBlock Text="Настройки" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"/>
-          <TextBlock Text="Внешний вид и поведение виджета" Margin="0,4,0,0" Foreground="{DynamicResource Secondary}"/>
-
-          <Grid Margin="0,20,0,0" ColumnDefinitions="*,210">
-            <StackPanel VerticalAlignment="Center"><TextBlock Text="Тема" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"/><TextBlock Text="Применяется сразу" Margin="0,5,0,0" FontSize="10" Foreground="{DynamicResource Secondary}"/></StackPanel>
-            <Border Grid.Column="1" Padding="12,7" CornerRadius="11"
-                    Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-              <Grid ColumnDefinitions="*,Auto,*">
-                <TextBlock Text="Тёмная" Foreground="{DynamicResource Primary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                <ToggleSwitch x:Name="ThemeToggle" Grid.Column="1" Margin="10,0" OnContent="" OffContent=""
-                              IsCheckedChanged="ThemeToggle_Changed"/>
-                <TextBlock Grid.Column="2" Text="Светлая" Foreground="{DynamicResource Primary}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-          </Grid>
-
-          <Border Classes="card" Margin="0,18,0,0"><Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="Запускать вместе с системой" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"/><TextBlock Text="Показывать виджет после входа в систему" Margin="0,5,0,0" FontSize="10" Foreground="{DynamicResource Secondary}"/></StackPanel><ToggleSwitch x:Name="AutoStartToggle" Grid.Column="1" OnContent="" OffContent="" VerticalAlignment="Center" IsCheckedChanged="SettingToggle_Changed"/></Grid></Border>
-          <Border Classes="card" Margin="0,12,0,0">
-            <StackPanel>
-              <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="Показывать уведомления у карточки" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"/><TextBlock Text="Companion передаёт уведомления только локально" Margin="0,5,0,0" FontSize="10" Foreground="{DynamicResource Secondary}"/></StackPanel><ToggleSwitch x:Name="NotificationsToggle" Grid.Column="1" OnContent="" OffContent="" IsCheckedChanged="SettingToggle_Changed"/></Grid>
-              <Grid Margin="0,13,0,0" ColumnDefinitions="Auto,*"><TextBlock Text="Время показа" Margin="0,0,14,0" FontSize="10.5" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"/><ComboBox x:Name="DurationCombo" Grid.Column="1" SelectionChanged="DurationCombo_SelectionChanged"/></Grid>
+  <Border CornerRadius="18" Background="{DynamicResource WindowSurface}" BorderBrush="{DynamicResource Border}"
+          BorderThickness="1" ClipToBounds="True">
+    <Grid ColumnDefinitions="Auto,*">
+      <Border x:Name="Sidebar" Background="{DynamicResource SettingsRail}" BorderBrush="{DynamicResource SettingsLine}"
+              BorderThickness="0,0,1,0" CornerRadius="17,0,0,17" Width="204" Padding="12,0">
+        <Grid RowDefinitions="76,*,Auto">
+          <Grid Background="Transparent" PointerPressed="TitleBar_PointerPressed">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+              <Image Source="/Assets/AppIcon.png" Width="36" Height="36" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              <StackPanel Classes="wideOnly" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="Device Widget" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock x:Name="VersionText" FontSize="11" Foreground="{DynamicResource Secondary}" />
+              </StackPanel>
             </StackPanel>
+          </Grid>
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <ListBox x:Name="Navigation" Classes="selector navigation" SelectionMode="AlwaysSelected"
+                     VerticalAlignment="Top" AutomationProperties.Name="Разделы настроек">
+                <ListBoxItem x:Name="GeneralTab" AutomationProperties.Name="Общие" ToolTip.Tip="Общие">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M3 6 H8 M12 6 H21 M3 12 H14 M18 12 H21 M3 18 H6 M10 18 H21 M12 6 A2 2 0 1 1 8 6 A2 2 0 1 1 12 6 M18 12 A2 2 0 1 1 14 12 A2 2 0 1 1 18 12 M10 18 A2 2 0 1 1 6 18 A2 2 0 1 1 10 18" /></Canvas></Viewbox>
+                    <TextBlock Classes="wideOnly" Text="Общие" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="ConnectionsTab" AutomationProperties.Name="Подключения" ToolTip.Tip="Подключения">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M3 9 Q12 1 21 9 M6 13 Q12 7 18 13 M9 17 Q12 14 15 17 M11.5 20 H12.5" /></Canvas></Viewbox>
+                    <TextBlock Classes="wideOnly" Text="Подключения" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="MiniTab" AutomationProperties.Name="Мини-виджет" ToolTip.Tip="Мини-виджет">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M8 3 H16 Q19 3 19 6 V18 Q19 21 16 21 H8 Q5 21 5 18 V6 Q5 3 8 3 Z M5 10 H19 M10 17 H14" /></Canvas></Viewbox>
+                    <TextBlock Classes="wideOnly" Text="Мини-виджет" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="MediaTab" AutomationProperties.Name="Фото и видео" ToolTip.Tip="Фото и видео">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M5 4 H19 Q21 4 21 6 V18 Q21 20 19 20 H5 Q3 20 3 18 V6 Q3 4 5 4 Z M3 16 L9 10 L15 16 L18 13 L21 16 M17 9 A1.5 1.5 0 1 1 14 9 A1.5 1.5 0 1 1 17 9" /></Canvas></Viewbox>
+                    <TextBlock Classes="wideOnly" Text="Фото и видео" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="DiagnosticsTab" AutomationProperties.Name="Диагностика" ToolTip.Tip="Диагностика">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M2 12 H7 L10 4 L14 20 L17 12 H22" /></Canvas></Viewbox>
+                    <TextBlock Classes="wideOnly" Text="Диагностика" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ListBoxItem>
+            </ListBox>
+          </ScrollViewer>
+          <StackPanel Grid.Row="2" Margin="0,0,0,14">
+            <Border Classes="rule" Margin="4,0,4,8" />
+            <Button Classes="rail" AutomationProperties.Name="События виджета" ToolTip.Tip="События виджета"
+                    Click="History_Click">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Viewbox Classes="glyph" Width="19" Height="19"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M4 17 H20 L18 14 V9 A6 6 0 0 0 6 9 V14 Z M10 20 Q12 23 14 20" /></Canvas></Viewbox>
+                <TextBlock Grid.Column="1" Classes="wideOnly" Text="События" Margin="11,0,0,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Classes="wideOnly">
+                  <Border x:Name="EventCountBadge" Background="{DynamicResource AccentSurface}" CornerRadius="9" Padding="6,1">
+                    <TextBlock x:Name="EventCount" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
+                  </Border>
+                </StackPanel>
+              </Grid>
+            </Button>
+            <Button Classes="rail" ToolTip.Tip="Лицензии и сторонние компоненты" Click="LicensesButton_Click"
+                    AutomationProperties.Name="Лицензии и сторонние компоненты">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Viewbox Classes="glyph" Width="19" Height="19"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M21 12 A9 9 0 1 1 3 12 A9 9 0 1 1 21 12 M11 11 H12 V16 H13 M11.8 7.5 H12.2" /></Canvas></Viewbox>
+                <TextBlock Classes="wideOnly" Text="Лицензии" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="76,*,Auto,Auto">
+        <Grid x:Name="Header" MaxWidth="748" Margin="24,0,16,0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+          <Border Background="Transparent" PointerPressed="TitleBar_PointerPressed">
+            <TextBlock x:Name="PageTitle" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
           </Border>
-          <Border Classes="card" Margin="0,12,0,0">
-            <StackPanel><TextBlock Text="Папка для скриншотов" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"/><TextBlock Text="Снимки сохраняются автоматически с датой" Margin="0,5,0,0" FontSize="10" Foreground="{DynamicResource Secondary}"/><Grid Margin="0,10,0,0" ColumnDefinitions="*,Auto"><TextBox x:Name="ScreenshotFolderText" Height="36" Padding="10,0" VerticalContentAlignment="Center" IsReadOnly="True"/><Button Grid.Column="1" Classes="action" Content="Выбрать" Width="86" Margin="8,0,0,0" Click="ScreenshotFolderButton_Click"/></Grid></StackPanel>
-          </Border>
-          <Button Classes="action" Content="Медиа, запись и импорт фото…" Width="386" Margin="0,12,0,0" HorizontalAlignment="Center" Click="MediaSettingsButton_Click"/>
-          <Button Classes="action" Content="Лицензии и сторонние компоненты…" Width="386" Margin="0,8,0,0" HorizontalAlignment="Center" Click="LicensesButton_Click"/>
-          <TextBlock x:Name="StatusText" Margin="2,8,2,0" FontSize="10.5" Foreground="{DynamicResource Secondary}" TextWrapping="Wrap"/>
-        </StackPanel>
-      </ScrollViewer>
-      <Button Grid.Row="2" Classes="action" Content="Готово" Width="104" HorizontalAlignment="Right" Margin="0,6,27,16" Click="CloseButton_Click"/>
+          <Button x:Name="RefreshButton" Grid.Column="1" Classes="tool" Click="Refresh_Click"
+                  IsVisible="False" ToolTip.Tip="Обновить устройства" AutomationProperties.Name="Обновить устройства">
+            <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M20 5 V10 H15 M20 10 A8.2 8.2 0 0 0 4 9 M4 19 V14 H9 M4 14 A8.2 8.2 0 0 0 20 15" /></Canvas></Viewbox>
+          </Button>
+          <Button Classes="tool" Grid.Column="2" Click="CloseButton_Click" ToolTip.Tip="Закрыть (Esc)"
+                  AutomationProperties.Name="Закрыть">
+            <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M5 5 L19 19 M19 5 L5 19" /></Canvas></Viewbox>
+          </Button>
+        </Grid>
+
+        <ScrollViewer x:Name="ContentScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <StackPanel x:Name="GeneralPage" Classes="page" IsVisible="False">
+              <StackPanel>
+                <TextBlock Classes="section" Text="Тема оформления" />
+                <ListBox x:Name="ThemeChoice" Classes="selector themes" SelectionMode="AlwaysSelected"
+                         AutomationProperties.Name="Тема оформления" SelectionChanged="Theme_Changed">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                  <ListBoxItem AutomationProperties.Name="Светлая тема" Margin="0,0,6,0">
+                    <Grid RowDefinitions="64,Auto" RowSpacing="9">
+                      <Border CornerRadius="7" Background="#E3E6EF" ClipToBounds="True">
+                        <Grid ColumnDefinitions="0.31*,0.69*">
+                          <Border Background="#F9FAFD" CornerRadius="7,0,0,7" Padding="10">
+                            <StackPanel Spacing="6" VerticalAlignment="Center">
+                              <Border Background="#775AE3" Height="8" CornerRadius="3" />
+                              <Border Background="#DBDFEA" Height="5" CornerRadius="3" />
+                              <Border Background="#DBDFEA" Height="5" CornerRadius="3" />
+                            </StackPanel>
+                          </Border>
+                          <Border Grid.Column="1" Margin="10" Padding="9" CornerRadius="6" Background="#FFFFFF">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                              <StackPanel Spacing="6" VerticalAlignment="Center">
+                                <Border Height="5" CornerRadius="3" Background="#777F92" />
+                                <Border Height="4" CornerRadius="3" Background="#D7DBE6" Margin="0,0,10,0" />
+                              </StackPanel>
+                              <Border Grid.Column="1" Background="#7960E2" Width="22" Height="12" CornerRadius="6">
+                                <Ellipse Fill="White" Width="8" Height="8" HorizontalAlignment="Right" Margin="2" />
+                              </Border>
+                            </Grid>
+                          </Border>
+                        </Grid>
+                      </Border>
+                      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="4,0">
+                        <TextBlock Text="Светлая" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Classes="choice">
+                          <Path Data="M3 8 L6 11 L12 5" Stroke="White" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round" />
+                        </Border>
+                      </Grid>
+                    </Grid>
+                  </ListBoxItem>
+                  <ListBoxItem AutomationProperties.Name="Тёмная тема" Margin="6,0,0,0">
+                    <Grid RowDefinitions="64,Auto" RowSpacing="9">
+                      <Border CornerRadius="7" Background="#191A21" ClipToBounds="True">
+                        <Grid ColumnDefinitions="0.31*,0.69*">
+                          <Border Background="#24252F" CornerRadius="7,0,0,7" Padding="10">
+                            <StackPanel Spacing="6" VerticalAlignment="Center">
+                              <Border Background="#A891FA" Height="8" CornerRadius="3" />
+                              <Border Background="#484859" Height="5" CornerRadius="3" />
+                              <Border Background="#484859" Height="5" CornerRadius="3" />
+                            </StackPanel>
+                          </Border>
+                          <Border Grid.Column="1" Margin="10" Padding="9" CornerRadius="6" Background="#30323C">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                              <StackPanel Spacing="6" VerticalAlignment="Center">
+                                <Border Height="5" CornerRadius="3" Background="#B6BBC9" />
+                                <Border Height="4" CornerRadius="3" Background="#555A6D" Margin="0,0,10,0" />
+                              </StackPanel>
+                              <Border Grid.Column="1" Background="#7960E2" Width="22" Height="12" CornerRadius="6">
+                                <Ellipse Fill="White" Width="8" Height="8" HorizontalAlignment="Right" Margin="2" />
+                              </Border>
+                            </Grid>
+                          </Border>
+                        </Grid>
+                      </Border>
+                      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="4,0">
+                        <TextBlock Text="Тёмная" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Classes="choice">
+                          <Path Data="M3 8 L6 11 L12 5" Stroke="White" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round" />
+                        </Border>
+                      </Grid>
+                    </Grid>
+                  </ListBoxItem>
+                </ListBox>
+              </StackPanel>
+
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Запускать при входе в систему" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="AutoStartToggle" Grid.Column="1" AutomationProperties.Name="Запускать при входе в систему" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Поверх остальных окон" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="TopmostToggle" Grid.Column="1" AutomationProperties.Name="Поверх остальных окон" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Экономный режим" />
+                      <TextBlock Classes="hint" Text="Реже обновлять статус телефона и искать новые фото." />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="EcoToggle" Grid.Column="1" AutomationProperties.Name="Экономный режим" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Сообщения рядом с виджетом" />
+                      <TextBlock Classes="hint" Text="События виджета и уведомления компаньона." />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="NotificationsToggle" Grid.Column="1" AutomationProperties.Name="Сообщения рядом с виджетом" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto" x:Name="DurationRow">
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="Время показа" />
+                    <ComboBox Grid.Column="1" x:Name="DurationCombo" Width="128" AutomationProperties.Name="Время показа сообщений"
+                              SelectionChanged="DurationCombo_SelectionChanged" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="ConnectionsPage" Classes="page" IsVisible="False">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="DevicesLabel" Classes="label" VerticalAlignment="Center" />
+                <Button x:Name="AddWifiButton" Grid.Column="1" Classes="panelAction primary" Padding="14,4" Click="Wireless_Click"
+                        AutomationProperties.Name="Подключить телефон по Wi-Fi ADB">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Viewbox Classes="glyph" Width="16" Height="16"><Canvas Width="24" Height="24"><Path Classes="icon" Stroke="White" Data="M4 12 H20 M12 4 V20" /></Canvas></Viewbox>
+                    <TextBlock Text="Подключить по Wi-Fi" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+
+              <StackPanel Spacing="10">
+                <Border x:Name="DeviceHintPanel" Classes="group">
+                  <StackPanel Spacing="7" Margin="4,16">
+                    <Viewbox Classes="glyph" Width="34" Height="34"><Canvas Width="24" Height="24"><Path Classes="icon" Stroke="{DynamicResource Accent}" Data="M8 2 H16 Q19 2 19 5 V19 Q19 22 16 22 H8 Q5 22 5 19 V5 Q5 2 8 2 M10 18 H14" /></Canvas></Viewbox>
+                    <TextBlock x:Name="HintTitle" Classes="label" TextAlignment="Center" FontSize="16" />
+                    <TextBlock x:Name="DeviceHint" Classes="hint" TextAlignment="Center" MaxWidth="382" />
+                    <TextBlock x:Name="LastDevice" Classes="hint" TextAlignment="Center" />
+                    <Button x:Name="TroubleshootButton" Classes="panelAction soft" HorizontalAlignment="Center"
+                            Content="Открыть диагностику" IsVisible="False" Click="Diagnostics_Click" />
+                  </StackPanel>
+                </Border>
+                <StackPanel x:Name="DeviceList" Spacing="10" />
+                <TextBlock x:Name="HostStatus" Classes="problem" TextWrapping="Wrap" FontSize="13" />
+                <TextBlock x:Name="ConnectionFeedback" IsVisible="False" TextWrapping="Wrap" FontSize="13"
+                           AutomationProperties.LiveSetting="Polite" MaxLines="4" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="section" Text="Сохранённые подключения Wi-Fi" />
+                <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                      <StackPanel>
+                        <TextBlock Classes="label" Text="Восстанавливать подключение" />
+                        <TextBlock Classes="hint" Text="Автоматически находить знакомые устройства в сети." />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" x:Name="ReconnectToggle" AutomationProperties.Name="Восстанавливать подключение по Wi-Fi" />
+                    </Grid>
+                    <Border Classes="rule" />
+                    <StackPanel Spacing="8" Margin="0,10">
+                      <TextBlock x:Name="WifiStatus" Classes="hint" />
+                      <StackPanel x:Name="WirelessList" Spacing="10" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <Button x:Name="DiagnosticShortcut" Classes="panelAction plain" HorizontalAlignment="Left" Click="Diagnostics_Click"
+                      AutomationProperties.Name="Открыть диагностику ADB">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Viewbox Classes="glyph" Width="18" Height="18"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M2 12 H7 L10 4 L14 20 L17 12 H22" /></Canvas></Viewbox>
+                  <TextBlock Text="Диагностика ADB" VerticalAlignment="Center" />
+                  <Viewbox Classes="glyph" Width="14" Height="14"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M9 5 L16 12 L9 19" /></Canvas></Viewbox>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <StackPanel x:Name="MiniPage" Classes="page" IsVisible="False">
+              <Border CornerRadius="14" Background="{DynamicResource SettingsWash}" Padding="18,16">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
+                  <Border Width="116" Height="184" Background="{DynamicResource Shell}" BorderBrush="{DynamicResource Border}"
+                          BorderThickness="1" CornerRadius="26" Padding="8">
+                    <Border Background="{DynamicResource Screen}" CornerRadius="20" BorderBrush="{DynamicResource Border}" BorderThickness="1">
+                      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" Margin="4,12,4,4">
+                        <TextBlock x:Name="MiniPhone" FontSize="11" FontWeight="SemiBold" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="MiniLink" Grid.Row="1" Classes="subtle" FontSize="10" Margin="0,6,0,0" TextAlignment="Center" />
+                        <TextBlock x:Name="MiniCharge" Grid.Row="2" FontSize="22" FontWeight="SemiBold" TextAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock x:Name="MiniHint" Grid.Row="3" Classes="subtle" FontSize="9" TextAlignment="Center" Margin="0,0,0,10" />
+                        <StackPanel x:Name="MiniPreview" Grid.Row="4" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" />
+                        <Border Grid.Row="5" Width="20" Height="3" Background="{DynamicResource Accent}" CornerRadius="2" Margin="0,6,0,0" />
+                      </Grid>
+                    </Border>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+                    <TextBlock Text="Быстрые действия" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="17" />
+                    <TextBlock Classes="hint" Text="Выберите до трёх кнопок. Они появятся внизу мини-виджета в указанном порядке." />
+                    <TextBlock Classes="hint" Text="Чтобы скрыть кнопку, выберите «Не показывать»." />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="Auto,Auto,*">
+                    <Border Classes="miniSlot" x:Name="SlotFirst" />
+                    <TextBlock Classes="wideOnly" Grid.Column="1" VerticalAlignment="Center" Width="84" Text="Первая" />
+                    <ComboBox Grid.Column="2" x:Name="MiniFirst" AutomationProperties.Name="Первая кнопка" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="Auto,Auto,*">
+                    <Border Classes="miniSlot" x:Name="SlotSecond" />
+                    <TextBlock Classes="wideOnly" Grid.Column="1" VerticalAlignment="Center" Width="84" Text="Вторая" />
+                    <ComboBox Grid.Column="2" x:Name="MiniSecond" AutomationProperties.Name="Вторая кнопка" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="Auto,Auto,*">
+                    <Border Classes="miniSlot" x:Name="SlotThird" />
+                    <TextBlock Classes="wideOnly" Grid.Column="1" VerticalAlignment="Center" Width="84" Text="Третья" />
+                    <ComboBox Grid.Column="2" x:Name="MiniThird" AutomationProperties.Name="Третья кнопка" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <Button Content="Вернуть стандартные кнопки" Classes="panelAction plain" HorizontalAlignment="Left"
+                      Click="ResetActions_Click" />
+            </StackPanel>
+
+            <StackPanel x:Name="MediaPage" Classes="page" IsVisible="False">
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Качество видео" />
+                      <TextBlock Classes="hint" Text="Для трансляции и записи экрана." />
+                    </StackPanel>
+                    <ComboBox x:Name="PresetCombo" Grid.Column="1" MinWidth="168" AutomationProperties.Name="Качество видео"
+                              SelectionChanged="PresetCombo_SelectionChanged" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Показывать подсказку перед записью" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="GuideToggle" Grid.Column="1" AutomationProperties.Name="Показывать подсказку перед записью" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Сообщать о новых фотографиях" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="NotifyPhotosToggle" Grid.Column="1" AutomationProperties.Name="Сообщать о новых фотографиях" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Скачивать новые фото" />
+                      <TextBlock Classes="hint" Text="Снимки из DCIM/Camera, сделанные после первой проверки." />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="AutoImportToggle" Grid.Column="1" AutomationProperties.Name="Скачивать новые фото" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <StackPanel>
+                <TextBlock Classes="section" Text="Папки на компьютере" />
+                <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                      <StackPanel>
+                        <TextBlock Text="Скриншоты" Classes="label" />
+                        <SelectableTextBlock x:Name="ScreenshotFolderText" Classes="hint" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                             AutomationProperties.Name="Скриншоты" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="panelAction" MinWidth="104" VerticalAlignment="Center"
+                              Content="Выбрать" Click="ScreenshotFolderButton_Click" AutomationProperties.Name="Выбрать папку для скриншотов" />
+                    </Grid>
+                    <Border Classes="rule" />
+                    <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                      <StackPanel>
+                        <TextBlock Text="Записи экрана" Classes="label" />
+                        <SelectableTextBlock x:Name="RecordingFolderText" Classes="hint" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                             AutomationProperties.Name="Записи экрана" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="panelAction" MinWidth="104" VerticalAlignment="Center"
+                              Content="Выбрать" Click="RecordingFolderButton_Click" AutomationProperties.Name="Выбрать папку для записей экрана" />
+                    </Grid>
+                    <Border Classes="rule" />
+                    <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                      <StackPanel>
+                        <TextBlock Text="Фотографии с телефона" Classes="label" />
+                        <SelectableTextBlock x:Name="PhotoFolderText" Classes="hint" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                             AutomationProperties.Name="Фотографии с телефона" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="panelAction" MinWidth="104" VerticalAlignment="Center"
+                              Content="Выбрать" Click="PhotoFolderButton_Click" AutomationProperties.Name="Выбрать папку для фотографий" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel x:Name="DiagnosticsPage" Classes="page" IsVisible="False">
+              <Border Classes="group">
+                <StackPanel>
+                  <StackPanel Spacing="8" Margin="0,12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <TextBlock Text="Служба ADB" Classes="label" VerticalAlignment="Center" />
+                      <TextBlock x:Name="AdbMode" Grid.Column="1" FontSize="12" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock x:Name="AdbPath" Classes="hint" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                    <TextBlock x:Name="AdbStatus" Classes="hint" />
+                    <TextBlock x:Name="AdbError" Classes="problem" FontSize="13" TextWrapping="Wrap" IsVisible="False" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="group">
+                <StackPanel>
+                  <StackPanel Spacing="10" Margin="0,12">
+                    <TextBlock Classes="label" Text="Ресурсы виджета" />
+                    <TextBlock x:Name="SampleHint" Classes="hint"
+                               Text="Снимите показатели сейчас и сравните их через некоторое время. Данные хранятся до закрытия настроек." />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <Button x:Name="SampleButton" Classes="panelAction primary" Content="Снять показатели" Click="Sample_Click" />
+                      <Button x:Name="ResetButton" Classes="panelAction" MinWidth="104" Grid.Column="1" Content="Сбросить"
+                              Click="Reset_Click" IsEnabled="False" />
+                    </Grid>
+                    <StackPanel x:Name="Metrics" Spacing="6" IsVisible="False" />
+                    <TextBlock x:Name="SampleError" Classes="problem" FontSize="13" TextWrapping="Wrap" IsVisible="False" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Кэш предпросмотра" />
+                      <TextBlock x:Name="CacheStatus" Classes="hint" Text="Подсчёт размера…" />
+                    </StackPanel>
+                    <Button x:Name="CleanButton" Classes="panelAction" Grid.Column="1" Click="Clean_Click" MinWidth="104"
+                            Content="Очистить" IsEnabled="False" VerticalAlignment="Center" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+        <Border Grid.Row="2" x:Name="FeedbackPanel" IsVisible="False" CornerRadius="10"
+                Margin="16,0,16,14" Padding="12,6,6,6" Background="{DynamicResource Surface}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="Feedback" Classes="problem" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" FontSize="13" AutomationProperties.LiveSetting="Polite" />
+            <Button Grid.Column="1" Classes="tool" Click="DismissFeedback_Click" AutomationProperties.Name="Скрыть сообщение">
+              <Viewbox Classes="glyph" Width="16" Height="16"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M5 5 L19 19 M19 5 L5 19" /></Canvas></Viewbox>
+            </Button>
+          </Grid>
+        </Border>
+        <TextBlock Grid.Row="3" x:Name="SaveWarning" Classes="problem" Margin="20,0,20,16" FontSize="12" IsVisible="False"
+                   TextWrapping="Wrap" Text="Не удалось записать настройки на диск. Изменения действуют до выхода из виджета." />
+      </Grid>
+      <Border Grid.Column="1" Width="18" Height="18" Background="Transparent" Cursor="BottomRightCorner"
+              VerticalAlignment="Bottom" HorizontalAlignment="Right" PointerPressed="ResizeGrip_PointerPressed">
+        <Path Data="M 2,12 L 12,2 M 7,12 L 12,7" Opacity="0.5" Stroke="{DynamicResource Secondary}" StrokeThickness="1.25" />
+      </Border>
     </Grid>
   </Border>
 </Window>

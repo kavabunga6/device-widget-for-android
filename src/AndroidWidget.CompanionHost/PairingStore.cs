@@ -8,8 +8,9 @@ internal sealed class PairingStore
     private readonly string _path;
     private readonly string _linksPath;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private Dictionary<string, string> _tokens = new(StringComparer.Ordinal);
-    private Dictionary<string, string> _clientTags = new(StringComparer.Ordinal);
+    // Never mutate dictionaries visible to concurrent WebSocket and UI readers.
+    private sealed record Pairings(Dictionary<string, string> Tokens, Dictionary<string, string> Links);
+    private volatile Pairings _current = new(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
 
     public PairingStore(string dataDirectory)
     {
@@ -22,12 +23,13 @@ internal sealed class PairingStore
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            _tokens = await LoadDictionaryAsync(_path, cancellationToken);
-            _clientTags = await LoadDictionaryAsync(_linksPath, cancellationToken);
+            var tokens = await LoadDictionaryAsync(_path, cancellationToken);
+            var links = await LoadDictionaryAsync(_linksPath, cancellationToken);
+            _current = new(tokens, links);
         }
         catch (JsonException)
         {
-            _tokens = new Dictionary<string, string>(StringComparer.Ordinal);
+            _current = new(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
         }
         finally
         {
@@ -36,13 +38,16 @@ internal sealed class PairingStore
     }
 
     public bool Validate(string installationId, string token) =>
-        _tokens.TryGetValue(installationId, out var expected) && FixedTimeEquals(expected, token);
+        _current.Tokens.TryGetValue(installationId, out var expected) && !string.IsNullOrEmpty(expected) && FixedTimeEquals(expected, token);
 
     public string? GetClientTag(string installationId) =>
-        _clientTags.TryGetValue(installationId, out var clientTag) ? clientTag : null;
+        _current.Links.TryGetValue(installationId, out var clientTag) ? clientTag : null;
 
     public bool HasClientTag(string clientTag) =>
-        _clientTags.Values.Contains(clientTag, StringComparer.Ordinal);
+        HasClientTag(_current, clientTag);
+
+    private static bool HasClientTag(Pairings state, string clientTag) =>
+        state.Links.Any(pair => pair.Value == clientTag && state.Tokens.ContainsKey(pair.Key));
 
     public async Task<string> PairAsync(string installationId, string? clientTag,
         CancellationToken cancellationToken)
@@ -51,12 +56,14 @@ internal sealed class PairingStore
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            _tokens[installationId] = token;
+            var tokens = new Dictionary<string, string>(_current.Tokens, StringComparer.Ordinal) { [installationId] = token };
+            var links = new Dictionary<string, string>(_current.Links, StringComparer.Ordinal);
             if (!string.IsNullOrWhiteSpace(clientTag))
-                _clientTags[installationId] = clientTag;
+                links[installationId] = clientTag;
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            await SaveDictionaryAsync(_path, _tokens, cancellationToken);
-            await SaveDictionaryAsync(_linksPath, _clientTags, cancellationToken);
+            await SaveDictionaryAsync(_path, tokens, cancellationToken);
+            await SaveDictionaryAsync(_linksPath, links, cancellationToken);
+            _current = new(tokens, links);
         }
         finally
         {

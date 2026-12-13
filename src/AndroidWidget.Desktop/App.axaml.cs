@@ -15,6 +15,8 @@ public sealed partial class App : Application
     private DesktopRuntime? _runtime;
     private TrayIcon? _trayIcon;
     private WirelessAdbWindow? _wirelessAdbWindow;
+    private NotificationHistoryWindow? _historyWindow;
+    private SettingsWindow? _settingsWindow;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private bool _exitRequested;
 
@@ -43,9 +45,9 @@ public sealed partial class App : Application
 
     private void SynchronizeWindows(IReadOnlyList<PortableAdbDevice> devices)
     {
-        if (_runtime is null)
+        if (_exitRequested || _runtime is null)
             return;
-        var connected = devices.Select(device => device.Serial).ToHashSet(StringComparer.Ordinal);
+        var connected = devices.Select(device => device.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var stale in _windows.Keys.Where(serial => !connected.Contains(serial)).ToList())
         {
             var window = _windows[stale];
@@ -55,15 +57,14 @@ public sealed partial class App : Application
 
         foreach (var device in devices)
         {
-            if (_windows.TryGetValue(device.Serial, out var existing))
+            if (_windows.TryGetValue(device.Key, out var existing))
             {
                 existing.UpdateDevice(device);
                 continue;
             }
             var window = new MainWindow(_runtime, device);
-            window.HideRequested += (_, _) => window.Hide();
-            window.Closed += (_, _) => _windows.Remove(device.Serial);
-            _windows.Add(device.Serial, window);
+            window.Closed += (_, _) => _windows.Remove(device.Key);
+            _windows.Add(device.Key, window);
             var restored = window.RestoreSavedWindowState();
             window.Show();
             if (!restored)
@@ -82,13 +83,14 @@ public sealed partial class App : Application
     {
         var menu = new NativeMenu();
         menu.Items.Add(CreateMenuItem("Показать виджеты", (_, _) => ShowWidgets()));
+        menu.Items.Add(CreateMenuItem("Настройки и подключения", (_, _) => ShowSettings(SettingsPage.Connections)));
+        menu.Items.Add(CreateMenuItem("События виджета", (_, _) => ShowHistory()));
         menu.Items.Add(CreateMenuItem("Подключить по Wi-Fi ADB", (_, _) => ShowWirelessAdb()));
         menu.Items.Add(CreateMenuItem("Обновить устройства", async (_, _) =>
         {
             if (_runtime is not null)
                 await _runtime.RefreshAsync();
         }));
-        menu.Items.Add(CreateMenuItem("Настройки", (_, _) => ShowSettings()));
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(CreateMenuItem("Выход", (_, _) => RequestExitApplication()));
 
@@ -114,7 +116,7 @@ public sealed partial class App : Application
     {
         if (_windows.Count == 0)
         {
-            ShowWirelessAdb();
+            ShowSettings(SettingsPage.Connections);
             return;
         }
 
@@ -125,35 +127,32 @@ public sealed partial class App : Application
         }
     }
 
-    private void ShowWirelessAdb()
-    {
-        if (_runtime is null)
-            return;
-        if (_wirelessAdbWindow is not null)
-        {
-            _wirelessAdbWindow.Show();
-            _wirelessAdbWindow.Activate();
-            return;
-        }
+    internal void ShowWirelessAdb() => OpenSingle(ref _wirelessAdbWindow,
+        runtime => new WirelessAdbWindow(runtime), () => _wirelessAdbWindow = null);
 
-        var window = new WirelessAdbWindow(_runtime);
-        _wirelessAdbWindow = window;
-        window.Closed += (_, _) =>
-        {
-            if (ReferenceEquals(_wirelessAdbWindow, window))
-                _wirelessAdbWindow = null;
-        };
-        window.Show();
-        window.Activate();
+    internal void ShowSettings(SettingsPage page = SettingsPage.General)
+    {
+        if (_exitRequested || _runtime is null) return;
+        _settingsWindow?.Navigate(page);
+        OpenSingle(ref _settingsWindow, runtime => new SettingsWindow(runtime, ShowWirelessAdb, ShowHistory, page),
+            () => _settingsWindow = null);
     }
 
-    private void ShowSettings()
+    private void ShowHistory() => OpenSingle(ref _historyWindow,
+        runtime => new NotificationHistoryWindow(runtime.Notifications), () => _historyWindow = null);
+
+    private void OpenSingle<T>(ref T? instance, Func<DesktopRuntime, T> create, Action reset) where T : Window
     {
-        if (_runtime is null)
-            return;
-        var settings = new SettingsWindow(_runtime.Settings) { Topmost = _runtime.Settings.Current.Topmost };
-        settings.Show();
-        settings.Activate();
+        if (_exitRequested || _runtime is null) return;
+        if (instance is null)
+        {
+            instance = create(_runtime);
+            instance.Closed += (_, _) => reset();
+        }
+        instance.Topmost = _runtime.Settings.Current.Topmost;
+        if (instance.WindowState == WindowState.Minimized) instance.WindowState = WindowState.Normal;
+        instance.Show();
+        instance.Activate();
     }
 
     private void RequestExitApplication()
@@ -172,6 +171,8 @@ public sealed partial class App : Application
         try
         {
             DisposeTrayIcon();
+            _settingsWindow?.Close();
+            _historyWindow?.Close();
             _wirelessAdbWindow?.Close();
             _wirelessAdbWindow = null;
             foreach (var window in _windows.Values.ToList())

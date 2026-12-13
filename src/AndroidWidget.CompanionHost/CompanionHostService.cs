@@ -4,6 +4,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using AndroidWidget.Protocol;
@@ -22,21 +23,35 @@ public sealed class CompanionHostService : IAsyncDisposable
     private readonly PairingStore _pairings;
     private readonly ConcurrentDictionary<string, CompanionDeviceState> _devices = new(StringComparer.Ordinal);
     private readonly object _pairingSync = new();
-    private readonly System.Security.Cryptography.X509Certificates.X509Certificate2 _certificate;
+    private readonly Lazy<X509Certificate2> _certificate;
     private WebApplication? _application;
-    private ActivePairing? _activePairing;
+    private readonly Dictionary<string, ActivePairing> _activePairings = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, WebSocket> _sessions = new(StringComparer.Ordinal);
+    private readonly object _sessionSync = new();
+    private readonly CancellationTokenSource _shutdown = new();
+    private int _disposed;
 
     public CompanionHostService(CompanionHostOptions options)
     {
         _options = options;
         _pairings = new PairingStore(options.DataDirectory);
-        _certificate = new CompanionCertificateStore(options.DataDirectory).LoadOrCreate();
+        _certificate = new Lazy<X509Certificate2>(new CompanionCertificateStore(options.DataDirectory).LoadOrCreate);
     }
 
     public event EventHandler<CompanionDeviceState>? DeviceChanged;
     public event EventHandler<CompanionNotification>? NotificationReceived;
 
-    public IReadOnlyCollection<CompanionDeviceState> Devices => _devices.Values.ToArray();
+    public IReadOnlyCollection<CompanionDeviceState> Devices
+    {
+        get
+        {
+            lock (_sessionSync)
+            {
+                PruneDisconnected();
+                return _devices.Values.ToArray();
+            }
+        }
+    }
 
     public bool HasPairingForClient(string clientTag) => _pairings.HasClientTag(clientTag);
 
@@ -45,6 +60,8 @@ public sealed class CompanionHostService : IAsyncDisposable
         if (_application is not null)
             return;
         await _pairings.LoadAsync(cancellationToken);
+        await Task.Run(() => _certificate.Value, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -53,37 +70,75 @@ public sealed class CompanionHostService : IAsyncDisposable
         var application = builder.Build();
         application.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(25) });
         application.Map(ProtocolConstants.SocketPath, HandleSocketRequestAsync);
-        await application.StartAsync(cancellationToken);
-        _application = application;
+        try
+        {
+            await application.StartAsync(cancellationToken);
+            _application = application;
+        }
+        catch
+        {
+            await application.DisposeAsync();
+            throw;
+        }
     }
 
     public PairingSession CreatePairingSession(string? clientTag = null, string? hostOverride = null,
         TimeSpan? lifetime = null)
     {
-        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        string code;
         var expiresAt = DateTimeOffset.UtcNow.Add(lifetime ?? TimeSpan.FromMinutes(5));
         lock (_pairingSync)
-            _activePairing = new ActivePairing(code, expiresAt, clientTag);
+        {
+            PrunePairings();
+            var key = clientTag ?? string.Empty;
+            if (!_activePairings.ContainsKey(key) && _activePairings.Count >= 32)
+                throw new InvalidOperationException("Слишком много активных кодов. Дождитесь окончания срока действия.");
+            do
+            {
+                code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6",
+                    System.Globalization.CultureInfo.InvariantCulture);
+            }
+            while (_activePairings.Values.Any(pairing => pairing.Code == code));
+            _activePairings[key] = new ActivePairing(code, expiresAt, clientTag);
+        }
 
         var host = string.IsNullOrWhiteSpace(hostOverride) ? GetPreferredLocalAddress().ToString() : hostOverride;
-        var fingerprint = CompanionCertificateStore.GetSha256Fingerprint(_certificate);
+        var fingerprint = CompanionCertificateStore.GetSha256Fingerprint(_certificate.Value);
         var uri = $"{ProtocolConstants.PairingScheme}://pair?host={Uri.EscapeDataString(host)}" +
                   $"&port={_options.Port}&fingerprint={fingerprint}&code={code}";
         return new PairingSession(uri, code, expiresAt);
     }
 
-    public async ValueTask DisposeAsync()
+    public bool IsPairingActive(string clientTag, string code)
     {
-        if (_application is not null)
+        lock (_pairingSync)
         {
-            await _application.StopAsync();
-            await _application.DisposeAsync();
-            _application = null;
+            PrunePairings();
+            return _activePairings.TryGetValue(clientTag, out var current) && FixedTimeEquals(current.Code, code);
         }
-        _certificate.Dispose();
     }
 
-    private void ConfigureHttps(ListenOptions listen) => listen.UseHttps(_certificate);
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _shutdown.Cancel();
+        try
+        {
+            if (_application is not null)
+            {
+                try { await _application.StopAsync(); }
+                finally { await _application.DisposeAsync(); }
+                _application = null;
+            }
+        }
+        finally
+        {
+            _shutdown.Dispose();
+            if (_certificate.IsValueCreated) _certificate.Value.Dispose();
+        }
+    }
+
+    private void ConfigureHttps(ListenOptions listen) => listen.UseHttps(_certificate.Value);
 
     private async Task HandleSocketRequestAsync(HttpContext context)
     {
@@ -93,20 +148,24 @@ public sealed class CompanionHostService : IAsyncDisposable
             return;
         }
 
+        using var connection = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, _shutdown.Token);
+        connection.CancelAfter(TimeSpan.FromSeconds(15));
+        var token = connection.Token;
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
-        DeviceIdentity? identity = null;
+        DeviceIdentity? registered = null;
         try
         {
-            var helloJson = await ReceiveTextAsync(socket, context.RequestAborted);
+            var helloJson = await ReceiveTextAsync(socket, token);
             var hello = helloJson is null ? null : ProtocolJson.Deserialize<ClientHello>(helloJson);
-            if (hello is null || hello.ProtocolVersion != ProtocolConstants.Version || !IsValidIdentity(hello.Device))
+            if (hello is null || hello.ProtocolVersion != ProtocolConstants.Version ||
+                !IsValidIdentity(hello.Device) || string.IsNullOrEmpty(hello.Credential))
             {
                 await SendAsync(socket, new ServerHello(ProtocolConstants.Version, false,
-                    Error: "Unsupported protocol or invalid identity."), context.RequestAborted);
+                    Error: "Unsupported protocol or invalid identity."), token);
                 return;
             }
 
-            identity = hello.Device;
+            var identity = hello.Device;
             string? issuedToken = null;
             ActivePairing? consumedPairing = null;
             var accepted = hello.Mode switch
@@ -118,45 +177,71 @@ public sealed class CompanionHostService : IAsyncDisposable
             if (!accepted)
             {
                 await SendAsync(socket, new ServerHello(ProtocolConstants.Version, false,
-                    Error: "Pairing code or device token is invalid."), context.RequestAborted);
+                    Error: "Pairing code or device token is invalid."), token);
                 return;
             }
 
             if (hello.Mode == "pair")
-                issuedToken = await _pairings.PairAsync(identity.InstallationId, consumedPairing?.ClientTag,
-                    context.RequestAborted);
-            await SendAsync(socket, new ServerHello(ProtocolConstants.Version, true, issuedToken),
-                context.RequestAborted);
-
-            var clientTag = consumedPairing?.ClientTag ?? _pairings.GetClientTag(identity.InstallationId);
-            UpdateDevice(identity, true, clientTag: clientTag);
-            while (socket.State == WebSocketState.Open && !context.RequestAborted.IsCancellationRequested)
+                issuedToken = await _pairings.PairAsync(identity.InstallationId, consumedPairing?.ClientTag, token);
+            await SendAsync(socket, new ServerHello(ProtocolConstants.Version, true, issuedToken), token);
+            var id = identity.InstallationId;
+            var clientTag = consumedPairing?.ClientTag ?? _pairings.GetClientTag(id);
+            WebSocket? previous;
+            lock (_sessionSync)
             {
-                var message = await ReceiveTextAsync(socket, context.RequestAborted);
-                if (message is null)
-                    break;
-                ProcessMessage(identity, clientTag, message);
+                if (token.IsCancellationRequested || !_pairings.Validate(id, issuedToken ?? hello.Credential)) return;
+                _sessions.TryGetValue(id, out previous);
+                _sessions[id] = socket;
+                registered = identity;
+                _devices.TryRemove(id, out _);
+                UpdateDevice(identity, true, clientTag: clientTag);
+            }
+            try { previous?.Abort(); }
+            catch (ObjectDisposedException) { }
+
+            while (socket.State == WebSocketState.Open && !token.IsCancellationRequested)
+            {
+                connection.CancelAfter(TimeSpan.FromSeconds(90));
+                var message = await ReceiveTextAsync(socket, token);
+                if (message is null) break;
+                lock (_sessionSync)
+                {
+                    if (_sessions.GetValueOrDefault(id) != socket) break;
+                    ProcessMessage(identity, clientTag, message);
+                }
             }
         }
-        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
-        {
-            // Normal host shutdown or disconnected request.
-        }
-        catch (WebSocketException)
-        {
-            // The device disconnected without a close frame.
-        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (WebSocketException) { }
+        catch (JsonException) { }
         finally
         {
-            if (identity is not null)
-                UpdateDevice(identity, false, clientTag: _pairings.GetClientTag(identity.InstallationId));
+            lock (_sessionSync)
+            {
+                if (registered is not null && _sessions.GetValueOrDefault(registered.InstallationId) == socket)
+                {
+                    _sessions.Remove(registered.InstallationId);
+                    UpdateDevice(registered, false);
+                    PruneDisconnected();
+                }
+            }
         }
+    }
+
+    private void PruneDisconnected()
+    {
+        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-30);
+        var retained = 0;
+        foreach (var device in _devices.Values.Where(d => !d.IsConnected).OrderByDescending(d => d.LastSeen))
+            if (++retained > 32 || device.LastSeen < cutoff)
+                _devices.TryRemove(device.Identity.InstallationId, out _);
     }
 
     private void ProcessMessage(DeviceIdentity identity, string? clientTag, string json)
     {
         using var document = JsonDocument.Parse(json);
-        if (!document.RootElement.TryGetProperty("type", out var typeElement))
+        if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("type", out var typeElement) ||
+            typeElement.ValueKind != JsonValueKind.String)
             return;
         switch (typeElement.GetString())
         {
@@ -183,16 +268,18 @@ public sealed class CompanionHostService : IAsyncDisposable
     private void UpdateDevice(DeviceIdentity identity, bool connected, DeviceStatusMessage? status = null,
         NotificationMessage? notification = null, string? clientTag = null)
     {
+        var now = DateTimeOffset.UtcNow;
         var state = _devices.AddOrUpdate(identity.InstallationId,
-            _ => new CompanionDeviceState(identity, connected, DateTimeOffset.UtcNow, status, notification,
-                clientTag),
+            _ => new CompanionDeviceState(identity, connected, now, status, notification,
+                clientTag, status is null ? null : now),
             (_, current) => current with
             {
                 Identity = identity,
                 IsConnected = connected,
-                LastSeen = DateTimeOffset.UtcNow,
-                Status = status ?? current.Status,
-                LatestNotification = notification ?? current.LatestNotification,
+                LastSeen = now,
+                StatusUpdatedAt = !connected ? null : status is null ? current.StatusUpdatedAt : now,
+                Status = connected ? status ?? current.Status : null,
+                LatestNotification = connected ? notification ?? current.LatestNotification : null,
                 ClientTag = clientTag ?? current.ClientTag
             });
         DeviceChanged?.Invoke(this, state);
@@ -202,22 +289,27 @@ public sealed class CompanionHostService : IAsyncDisposable
     {
         lock (_pairingSync)
         {
-            if (_activePairing is null || _activePairing.ExpiresAt < DateTimeOffset.UtcNow ||
-                !FixedTimeEquals(_activePairing.Code, candidate))
-                return null;
-            var pairing = _activePairing;
-            _activePairing = null;
+            PrunePairings();
+            if (candidate.Length != 6) return null;
+            var pairing = _activePairings.Values.FirstOrDefault(entry => FixedTimeEquals(entry.Code, candidate));
+            if (pairing is not null) _activePairings.Remove(pairing.ClientTag ?? string.Empty);
             return pairing;
         }
+    }
+
+    private void PrunePairings()
+    {
+        foreach (var entry in _activePairings.Where(pair => pair.Value.ExpiresAt <= DateTimeOffset.UtcNow).ToArray())
+            _activePairings.Remove(entry.Key);
     }
 
     private static bool FixedTimeEquals(string left, string right) =>
         CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(left), Encoding.UTF8.GetBytes(right));
 
     private static bool IsValidIdentity(DeviceIdentity identity) =>
-        identity.InstallationId.Length is >= 16 and <= 128 &&
+        identity?.InstallationId?.Length is >= 16 and <= 128 &&
         identity.InstallationId.All(character => char.IsLetterOrDigit(character) || character is '-' or '_') &&
-        identity.DisplayName.Length is > 0 and <= 128;
+        identity.DisplayName?.Length is > 0 and <= 128;
 
     private static async Task<string?> ReceiveTextAsync(WebSocket socket, CancellationToken cancellationToken)
     {

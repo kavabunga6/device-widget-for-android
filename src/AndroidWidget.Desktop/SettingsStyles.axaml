@@ -1,0 +1,229 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- One set of spacing, surfaces and control sizes for all pages. -->
+  <Style Selector="Border.group">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SettingsLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="16,2" />
+  </Style>
+  <Style Selector="Border.rule">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource SettingsLine}" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.hint">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="Margin" Value="2,0,2,8" />
+  </Style>
+  <Style Selector="Grid.setting">
+    <Setter Property="ColumnSpacing" Value="14" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="Margin" Value="0,10" />
+  </Style>
+  <Style Selector="Grid.setting > StackPanel">
+    <Setter Property="Spacing" Value="3" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.page">
+    <Setter Property="Spacing" Value="18" />
+    <Setter Property="Margin" Value="24,0,24,24" />
+    <Setter Property="MaxWidth" Value="740" />
+  </Style>
+  <Style Selector="Window.compact StackPanel.page">
+    <Setter Property="Margin" Value="16,0,16,16" />
+  </Style>
+  <Style Selector="Window.compact Border.group">
+    <Setter Property="Padding" Value="12,2" />
+  </Style>
+  <Style Selector="Window.compact Grid.setting">
+    <Setter Property="ColumnSpacing" Value="8" />
+  </Style>
+  <Style Selector="Path.icon">
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Fill" Value="Transparent" />
+    <Setter Property="Stroke" Value="{DynamicResource Secondary}" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Viewbox.glyph">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.tool">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.selector">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.selector ListBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Height" Value="42" />
+    <Setter Property="Margin" Value="0,2" />
+    <Setter Property="Foreground" Value="{DynamicResource Primary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Name="ChoicePresenter" Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
+                          Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                          BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.selector ListBoxItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+  </Style>
+  <Style Selector="ListBox.selector ListBoxItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="ListBox.selector ListBoxItem:selected Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="ListBox.selector ListBoxItem:selected /template/ ContentPresenter#ChoicePresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="ListBox.navigation ListBoxItem:focus-visible">
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="ListBox.themes ListBoxItem">
+    <Setter Property="Height" Value="116" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="8" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SettingsLine}" />
+  </Style>
+  <Style Selector="ListBox.themes ListBoxItem:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="ListBox.themes ListBoxItem:selected">
+    <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Border.choice">
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Width" Value="17" />
+    <Setter Property="Height" Value="17" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="ListBoxItem:selected Border.choice">
+    <Setter Property="Background" Value="{DynamicResource ActionSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ActionSurface}" />
+  </Style>
+  <Style Selector="Border.choice Path">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ListBoxItem:selected Border.choice Path">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.rail">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="11,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Window.compact TextBlock.wideOnly, Window.compact StackPanel.wideOnly">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.compact ListBox.navigation ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Window.compact Button.rail">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+    <Setter Property="Padding" Value="12,4,8,4" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+  </Style>
+  <Style Selector="SelectableTextBlock.hint">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+  </Style>
+  <Style Selector="ToggleSwitch">
+    <Setter Property="OnContent" Value="" />
+    <Setter Property="OffContent" Value="" />
+    <Setter Property="Width" Value="40" />
+    <Setter Property="MinWidth" Value="40" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.panelAction:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource QuietButton}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Secondary}" />
+    <Setter Property="Opacity" Value="0.62" />
+  </Style>
+  <Style Selector="Border.miniSlot">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+  </Style>
+  <Style Selector="Border.miniSlot Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Border.miniKey">
+    <Setter Property="Width" Value="25" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="Border.miniKey Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource Primary}" />
+    <Setter Property="StrokeThickness" Value="2" />
+  </Style>
+</Styles>

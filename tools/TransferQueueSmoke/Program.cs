@@ -22,7 +22,8 @@ Ensure(!(await queue.WaitAsync(cancelled)).IsSuccess, "cancelled transfer unexpe
 Ensure(queue.Snapshot.Single(job => job.Id == cancelled).State == TransferJobState.Cancelled,
     "cancelled state missing");
 
-Console.WriteLine("Transfer queue smoke: PASS");
+await DesktopScenarios.RunAsync().WaitAsync(TimeSpan.FromSeconds(30));
+Console.WriteLine("Transfer queue and desktop scenarios: PASS");
 
 static void Ensure(bool condition, string message)
 {

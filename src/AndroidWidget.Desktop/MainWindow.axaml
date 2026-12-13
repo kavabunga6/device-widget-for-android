@@ -4,7 +4,7 @@
         Title="Device Widget for Android" Icon="/Assets/AppIcon.png"
         Width="258" Height="392" MinWidth="258" MinHeight="392"
         Background="Transparent" TransparencyLevelHint="Transparent" WindowDecorations="None"
-        CanResize="True" ShowInTaskbar="True" Topmost="True"
+        CanResize="True" ShowInTaskbar="True" Topmost="True" ShowActivated="False"
         WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="Button.chrome">
@@ -17,6 +17,40 @@
       <Setter Property="FontSize" Value="19" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chrome">
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Button.chrome.active">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border.avatar">
+      <Setter Property="Background" Value="{DynamicResource AccentSurface}" />
+    </Style>
+    <Style Selector="Border.avatar.idle">
+      <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+    </Style>
+    <Style Selector="Border.power">
+      <Setter Property="Background" Value="{DynamicResource Positive}" />
+    </Style>
+    <Style Selector="Border.power.low">
+      <Setter Property="Background" Value="{DynamicResource Error}" />
+    </Style>
+    <Style Selector="Button.favorite">
+      <Setter Property="Width" Value="25" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Path.favorite">
+      <Setter Property="Stroke" Value="{DynamicResource Primary}" />
+      <Setter Property="StrokeThickness" Value="2" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Fill" Value="Transparent" />
     </Style>
     <Style Selector="Button.tile">
       <Setter Property="Height" Value="82" />
@@ -58,26 +92,35 @@
             PointerPressed="PhoneShell_PointerPressed">
       <Grid Margin="9">
         <Border CornerRadius="30" Background="{DynamicResource Screen}"
-                BorderBrush="#343945" BorderThickness="1">
+                BorderBrush="{DynamicResource Border}" BorderThickness="1">
           <Grid>
-            <Grid x:Name="FullPhoneContent" RowDefinitions="35,*,49">
+            <Grid x:Name="FullPhoneContent" RowDefinitions="38,*,54">
               <Grid Grid.Row="0" Margin="13,0,9,0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto"
                     Background="Transparent" PointerPressed="DragHandle_PointerPressed">
-                <TextBlock Text="ADB" FontSize="10" FontWeight="SemiBold"
-                           Foreground="{DynamicResource Secondary}" VerticalAlignment="Center" />
+                <Button Classes="chrome" Width="50" HorizontalAlignment="Left" ToolTip.Tip="Подключения"
+                        AutomationProperties.Name="Подключения" Click="Connections_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Ellipse x:Name="HealthDot" Width="7" Height="7" Fill="{DynamicResource Positive}" />
+                    <TextBlock Text="ADB" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Secondary}" />
+                  </StackPanel>
+                </Button>
                 <Button Grid.Column="1" Classes="chrome" Content="−" FontSize="22"
-                        ToolTip.Tip="Мини-виджет" Click="MiniModeButton_Click" />
+                        ToolTip.Tip="Мини-виджет" AutomationProperties.Name="Мини-виджет" Click="MiniModeButton_Click" />
                 <Button Grid.Column="2" Classes="chrome" ToolTip.Tip="События виджета"
                         AutomationProperties.Name="События виджета" Click="NotificationsButton_Click">
-                  <Viewbox Width="14" Height="14">
+                  <Grid>
+                    <Viewbox Width="17" Height="17">
                     <Canvas Width="20" Height="20">
                       <Path Data="M 5,14.5 H 15 L 13.7,12.8 V 8.5 A 3.7,3.7 0 0 0 10,4.8 A 3.7,3.7 0 0 0 6.3,8.5 V 12.8 Z M 8.2,16.5 H 11.8"
                             Fill="Transparent" Stroke="{DynamicResource Secondary}" StrokeThickness="1.6"
                             StrokeLineCap="Round" StrokeJoin="Round" />
                     </Canvas>
                   </Viewbox>
+                    <Ellipse x:Name="NewEventsDot" Width="7" Height="7" IsVisible="False" Fill="{DynamicResource Accent}"
+                             HorizontalAlignment="Right" VerticalAlignment="Top" />
+                  </Grid>
                 </Button>
-                <Button Grid.Column="3" Classes="chrome" ToolTip.Tip="Настройки" Click="SettingsButton_Click">
+                <Button Grid.Column="3" Classes="chrome" ToolTip.Tip="Настройки" AutomationProperties.Name="Настройки" Click="SettingsButton_Click">
                   <Viewbox Width="14" Height="14">
                     <Canvas Width="20" Height="20">
                       <Path Data="M 8,1.5 L 12,1.5 L 12.6,3.6 L 14.1,4.2 L 16,3.1 L 17.9,5 L 16.8,6.9 L 17.4,8.4 L 19.5,9 L 19.5,11 L 17.4,11.6 L 16.8,13.1 L 17.9,15 L 16,16.9 L 14.1,15.8 L 12.6,16.4 L 12,18.5 L 8,18.5 L 7.4,16.4 L 5.9,15.8 L 4,16.9 L 2.1,15 L 3.2,13.1 L 2.6,11.6 L 0.5,11 L 0.5,9 L 2.6,8.4 L 3.2,6.9 L 2.1,5 L 4,3.1 L 5.9,4.2 L 7.4,3.6 Z"
@@ -88,10 +131,17 @@
                     </Canvas>
                   </Viewbox>
                 </Button>
-                <Button x:Name="PinButton" Grid.Column="4" Classes="chrome" Content="●" FontSize="17"
-                        Foreground="{DynamicResource Accent}" ToolTip.Tip="Поверх остальных окон"
-                        Click="PinButton_Click" />
-                <Button Grid.Column="5" Classes="chrome" ToolTip.Tip="Закрыть" Click="CloseButton_Click">
+                <Button x:Name="PinButton" Grid.Column="4" Classes="chrome" ToolTip.Tip="Поверх остальных окон"
+                        AutomationProperties.Name="Поверх остальных окон" Click="PinButton_Click">
+                  <Viewbox Width="15" Height="15">
+                    <Canvas Width="22" Height="22">
+                      <Path Data="M 6,3 H 16 M 8,3 V 9 L 5,13 V 14 H 17 V 13 L 14,9 V 3 M 11,14 V 20"
+                            Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.9" StrokeLineCap="Round"
+                            StrokeJoin="Round" Fill="Transparent" />
+                    </Canvas>
+                  </Viewbox>
+                </Button>
+                <Button Grid.Column="5" Classes="chrome" ToolTip.Tip="Скрыть виджет" AutomationProperties.Name="Скрыть виджет" Click="CloseButton_Click">
                   <Viewbox Width="11" Height="11"><Canvas Width="12" Height="12"><Path Data="M 1.5,1.5 L 10.5,10.5 M 10.5,1.5 L 1.5,10.5" Stroke="{DynamicResource Secondary}" StrokeThickness="1.8" StrokeLineCap="Round"/></Canvas></Viewbox>
                 </Button>
               </Grid>
@@ -99,7 +149,7 @@
               <StackPanel Grid.Row="1" Margin="17,0" VerticalAlignment="Center"
                           Background="Transparent" PointerPressed="PhoneScreen_PointerPressed">
                 <Border x:Name="DeviceIconBorder" Width="62" Height="62" CornerRadius="21" HorizontalAlignment="Center"
-                        Background="#302B50" BorderBrush="{DynamicResource Accent}" BorderThickness="1">
+                        Classes="avatar" BorderBrush="{DynamicResource AccentSurface}" BorderThickness="1">
                   <Grid>
                     <Ellipse Width="31" Height="23" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
                     <Ellipse Width="3" Height="3" Fill="White" Margin="-10,-2,0,0" />
@@ -117,38 +167,51 @@
                   </Grid>
                 </Border>
                 <TextBlock x:Name="DeviceNameText" Text="Ищу устройство…" Margin="0,12,0,2"
-                           FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"
-                           TextAlignment="Center" TextWrapping="Wrap" MaxHeight="36" />
+                           FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Primary}"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                 <TextBlock x:Name="ConnectionText" Text="ADB"
-                           FontSize="10.5" Foreground="{DynamicResource Secondary}"
+                           FontSize="11.5" Foreground="{DynamicResource Secondary}"
                            TextAlignment="Center" TextWrapping="Wrap" MaxHeight="30" />
-                <Grid x:Name="BatteryPanel" Margin="16,11,16,0">
-                  <TextBlock x:Name="BatteryText" Text="—" FontSize="14" FontWeight="SemiBold"
-                             Foreground="{DynamicResource Primary}" HorizontalAlignment="Center" />
+                <Grid x:Name="BatteryPanel" Margin="0,10,0,0" HorizontalAlignment="Center"
+                      ColumnDefinitions="Auto,Auto" ColumnSpacing="7">
+                  <Grid Width="26" Height="14" VerticalAlignment="Center">
+                    <Border Width="23" Height="13" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            CornerRadius="4" BorderThickness="1.3" BorderBrush="{DynamicResource Secondary}">
+                      <Border x:Name="BatteryFill" Classes="power" Height="7" Width="14" CornerRadius="2" Margin="2,0"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" />
+                    </Border>
+                    <Border Width="2" Height="5" CornerRadius="1" Background="{DynamicResource Secondary}"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                  <TextBlock x:Name="BatteryText" Grid.Column="1" Text="—" FontSize="14" FontWeight="SemiBold"
+                             Foreground="{DynamicResource Primary}" VerticalAlignment="Center" />
                 </Grid>
-                <Button Margin="0,14,0,0" Width="184" Height="34" Padding="8,0" Classes="compact"
-                        HorizontalAlignment="Center" HorizontalContentAlignment="Center"
-                        VerticalContentAlignment="Center"
-                        Background="{DynamicResource MutedSurface}" BorderBrush="{DynamicResource Border}"
-                        Click="SendFilesButton_Click">
-                  <TextBlock x:Name="DropHintText" Text="Перетащите файл или APK" FontSize="9.5"
-                             Foreground="{DynamicResource Primary}" />
+                <Button Margin="0,14,0,0" Height="36" Classes="panelAction primary"
+                        AutomationProperties.Name="Отправить файлы на телефон" Click="SendFilesButton_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Viewbox Width="16" Height="16">
+                      <Canvas Width="24" Height="24">
+                        <Path Classes="actionGlyph" Data="M12 16 V3 M6 9 L12 3 L18 9 M4 15 V21 H20 V15" />
+                      </Canvas>
+                    </Viewbox>
+                    <TextBlock x:Name="DropHintText" Text="Отправить файлы" FontSize="12"
+                               VerticalAlignment="Center" Foreground="White" />
+                  </StackPanel>
                 </Button>
-                <StackPanel Margin="0,8,0,0">
-                  <TextBlock x:Name="StatusText" Text="Нажмите, чтобы открыть действия"
-                             FontSize="9.5" Foreground="{DynamicResource Secondary}"
-                             TextAlignment="Center" TextWrapping="Wrap" MaxHeight="30" />
-                </StackPanel>
+                <TextBlock x:Name="StatusText" Classes="subtle" Margin="0,9,0,0" FontSize="11"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
               </StackPanel>
 
-              <Grid Grid.Row="2">
-                <Border Width="72" Height="4" CornerRadius="2" Background="#5D6472"
-                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,11" />
+              <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="17,0">
+                <Button Classes="panelAction soft" Click="OpenActionsFromMiniMenu_Click" MinHeight="30"
+                        FontSize="12" Content="Действия" />
+                <Border Grid.Row="1" Width="62" Height="4" CornerRadius="2" Background="{DynamicResource Border}"
+                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,9" />
               </Grid>
             </Grid>
 
-            <Grid x:Name="MiniContent" IsVisible="False" Margin="10,13,10,12"
-                  RowDefinitions="38,30,*,30" PointerPressed="MiniContent_PointerPressed"
+            <Grid x:Name="MiniContent" IsVisible="False" Margin="4,12,4,12"
+                  RowDefinitions="32,16,*,26,Auto" PointerPressed="MiniContent_PointerPressed"
                   PointerMoved="MiniContent_PointerMoved" PointerReleased="MiniContent_PointerReleased">
               <Grid.ContextMenu>
                 <ContextMenu>
@@ -156,13 +219,13 @@
                   <MenuItem Header="Действия" Click="OpenActionsFromMiniMenu_Click" />
                   <MenuItem Header="События" Click="NotificationsButton_Click" />
                   <Separator />
-                  <MenuItem Header="Настройки" Click="SettingsButton_Click" />
+                  <MenuItem Header="Настройки и подключения" Click="Connections_Click" />
                   <MenuItem Header="Закрыть" Click="CloseButton_Click" />
                 </ContextMenu>
               </Grid.ContextMenu>
               <TextBlock x:Name="MiniDeviceNameText" Text="Android" FontSize="11.5" FontWeight="Bold"
                          Foreground="{DynamicResource Primary}" TextAlignment="Center" TextWrapping="Wrap"
-                         TextTrimming="CharacterEllipsis" MaxHeight="34" />
+                         TextTrimming="CharacterEllipsis" MaxHeight="30" MaxLines="2" Margin="5,0" />
               <TextBlock x:Name="MiniConnectionText" Grid.Row="1" Text="USB / ADB" FontSize="9"
                          Foreground="{DynamicResource Secondary}" TextAlignment="Center" TextWrapping="Wrap" />
               <Grid Grid.Row="2">
@@ -173,13 +236,15 @@
                            FontWeight="SemiBold" Foreground="{DynamicResource Error}"
                            TextAlignment="Center" VerticalAlignment="Center" />
               </Grid>
-              <TextBlock x:Name="MiniDetailText" Grid.Row="3" Text="Ожидаю устройство" FontSize="9"
+              <TextBlock x:Name="MiniDetailText" Grid.Row="3" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="5,0" Text="Ожидаю устройство" FontSize="9"
                          FontWeight="SemiBold" Foreground="{DynamicResource Secondary}"
                          TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Center" />
-              <Ellipse x:Name="MiniStatusDot" Grid.RowSpan="4" Width="10" Height="10" Fill="#69738E"
+              <StackPanel x:Name="MiniActions" Grid.Row="4" Orientation="Horizontal" Spacing="3"
+                          HorizontalAlignment="Center" Margin="0,3,0,0" />
+              <Ellipse x:Name="MiniStatusDot" Grid.RowSpan="5" Width="10" Height="10" Fill="#69738E"
                        Stroke="{DynamicResource Screen}" StrokeThickness="2" HorizontalAlignment="Right"
-                       VerticalAlignment="Bottom" Margin="0,0,-2,-4" />
-              <Border Grid.RowSpan="4" Width="20" Height="3" CornerRadius="2" Background="{DynamicResource Accent}"
+                       VerticalAlignment="Top" Margin="0,-9,4,0" />
+              <Border Grid.RowSpan="5" Width="20" Height="3" CornerRadius="2" Background="{DynamicResource Accent}"
                       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-7" />
             </Grid>
 
@@ -255,7 +320,7 @@
                        Foreground="{DynamicResource Secondary}" />
           </StackPanel>
           <Button Grid.Column="1" Classes="chrome" Content="‹" FontSize="20"
-                  Click="CollapsePanel_Click" ToolTip.Tip="Скрыть действия" />
+                  Click="CollapsePanel_Click" AutomationProperties.Name="Скрыть действия" ToolTip.Tip="Скрыть действия" />
         </Grid>
 
         <ScrollViewer Grid.Row="1" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto">
@@ -270,17 +335,29 @@
               <Button Classes="tile" Click="FilesButton_Click" ToolTip.Tip="Открыть файлы телефона">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#E59A27"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 3,6 H 9 L 11,8 H 21 V 18 A 2,2 0 0 1 19,20 H 3 A 2,2 0 0 1 1,18 V 8 A 2,2 0 0 1 3,6 Z" /></Canvas></Viewbox></Border><TextBlock Text="Файлы" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="TransfersButton_Click" ToolTip.Tip="Последняя операция передачи">
+              <Button Classes="tile" Click="RecentPhotos_Click" ToolTip.Tip="Последние фото с камеры">
+                <StackPanel>
+                  <Border Width="48" Height="48" CornerRadius="14" Background="#248567">
+                    <Viewbox Width="24" Height="24">
+                      <Canvas Width="24" Height="24">
+                        <Path Classes="actionGlyph" Data="M 4,4 H 20 V 20 H 4 Z M 4,16 L 9,11 L 13,15 L 16,12 L 20,16 M 15,8 A 1.4,1.4 0 1 1 17.8,8 A 1.4,1.4 0 1 1 15,8" />
+                      </Canvas>
+                    </Viewbox>
+                  </Border>
+                  <TextBlock Text="Фото" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="tile" Click="TransfersButton_Click" ToolTip.Tip="Очередь передач">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#287D8E"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 4,8 H 19 M 16,5 L 19,8 L 16,11 M 20,16 H 5 M 8,13 L 5,16 L 8,19" /></Canvas></Viewbox></Border><TextBlock Text="Передачи" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
               <Button Classes="tile" Click="NotificationsButton_Click" ToolTip.Tip="Открыть события виджета">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#7A5CC7"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 6,17 H 18 L 16.5,15 V 10 A 4.5,4.5 0 0 0 12,5.5 A 4.5,4.5 0 0 0 7.5,10 V 15 Z M 10,20 H 14 M 12,3 V 5.5" /></Canvas></Viewbox></Border><TextBlock Text="События" Margin="0,5,0,0" FontSize="9.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
               <Button Classes="tile" Click="ScreenshotButton_Click" ToolTip.Tip="Сохранить PNG-скриншот">
-                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#DD4F78"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 5,7 H 8 L 9.5,5 H 14.5 L 16,7 H 19 A 2,2 0 0 1 21,9 V 18 A 2,2 0 0 1 19,20 H 5 A 2,2 0 0 1 3,18 V 9 A 2,2 0 0 1 5,7 Z M 16,13 A 4,4 0 1 1 8,13 A 4,4 0 1 1 16,13 M 18,10 H 18.01" /></Canvas></Viewbox></Border><TextBlock Text="Скриншот" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
+                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#DD4F78"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 5,7 H 8 L 9.5,5 H 14.5 L 16,7 H 19 A 2,2 0 0 1 21,9 V 18 A 2,2 0 0 1 19,20 H 5 A 2,2 0 0 1 3,18 V 9 A 2,2 0 0 1 5,7 Z M 16,13 A 4,4 0 1 1 8,13 A 4,4 0 1 1 16,13 M 18,10 H 18.01" /></Canvas></Viewbox></Border><TextBlock Text="Снимок в файл" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
               <Button Classes="tile" Click="ScreenshotClipboardButton_Click" ToolTip.Tip="Скопировать PNG-скриншот в буфер обмена">
-                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#A84EBB"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 5,7 H 8 L 9.5,5 H 14.5 L 16,7 H 19 A 2,2 0 0 1 21,9 V 15 M 15,18 H 21 M 18,15 V 21 M 15,13 A 3,3 0 1 1 9,13 A 3,3 0 1 1 15,13 M 5,20 H 12" /></Canvas></Viewbox></Border><TextBlock Text="В буфер" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
+                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#A84EBB"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 5,7 H 8 L 9.5,5 H 14.5 L 16,7 H 19 A 2,2 0 0 1 21,9 V 15 M 15,18 H 21 M 18,15 V 21 M 15,13 A 3,3 0 1 1 9,13 A 3,3 0 1 1 15,13 M 5,20 H 12" /></Canvas></Viewbox></Border><TextBlock Text="Снимок в буфер" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
               <Button Classes="tile" Click="InstallButton_Click" ToolTip.Tip="Установить APK">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#30A66B"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 4,7 H 20 V 20 H 4 Z M 3,4 H 21 V 7 H 3 Z M 12,10 V 16 M 9.5,13.5 L 12,16 L 14.5,13.5" /></Canvas></Viewbox></Border><TextBlock Text="APK" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
@@ -289,16 +366,30 @@
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#394252"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 4,5 H 20 V 19 H 4 Z M 7,9 L 10,12 L 7,15 M 12,15 H 17" /></Canvas></Viewbox></Border><TextBlock Text="Shell" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
               <Button Classes="tile" Click="ClipboardButton_Click" ToolTip.Tip="Отправить текст из буфера">
-                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#148E9E"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 8,5 H 5 V 21 H 19 V 5 H 16 M 9,3 H 15 A 1,1 0 0 1 16,4 V 7 H 8 V 4 A 1,1 0 0 1 9,3 Z M 8,11 H 16 M 8,15 H 16 M 8,19 H 13" /></Canvas></Viewbox></Border><TextBlock Text="Буфер" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
+                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#148E9E"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 8,5 H 5 V 21 H 19 V 5 H 16 M 9,3 H 15 A 1,1 0 0 1 16,4 V 7 H 8 V 4 A 1,1 0 0 1 9,3 Z M 8,11 H 16 M 8,15 H 16 M 8,19 H 13" /></Canvas></Viewbox></Border><TextBlock Text="Вставить текст" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
               <Button Classes="tile" Click="PowerButton_Click" ToolTip.Tip="Включить или выключить экран">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#D54B43"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 12,3 V 12 M 7.05,6.05 A 8,8 0 1 0 16.95,6.05" /></Canvas></Viewbox></Border><TextBlock Text="Питание" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="WirelessButton_Click" ToolTip.Tip="Wireless debugging">
+              <Button Classes="tile" Click="WirelessButton_Click" ToolTip.Tip="Беспроводная отладка">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#326BB5"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 3,9 C 8,4.5 16,4.5 21,9 M 6,12 C 9.5,9 14.5,9 18,12 M 9.5,15 C 11,14 13,14 14.5,15 M 12,19 H 12.01" /></Canvas></Viewbox></Border><TextBlock Text="Wi-Fi ADB" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="CompanionButton_Click" ToolTip.Tip="Сопряжение companion">
-                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#6157A8"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 3,5 H 15 V 17 H 3 Z M 7,20 H 11 M 9,17 V 20 M 17,8 H 21 V 21 H 17 Z M 18.5,18 H 19.5" /></Canvas></Viewbox></Border><TextBlock Text="Компаньон" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
+              <Button x:Name="CompanionButton" Classes="tile" Click="CompanionButton_Click"
+                      ToolTip.Tip="Установить, обновить или подключить компаньон">
+                <StackPanel>
+                  <Grid Width="48" Height="48">
+                    <Border CornerRadius="14" Background="#6157A8">
+                      <Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 3,5 H 15 V 17 H 3 Z M 7,20 H 11 M 9,17 V 20 M 17,8 H 21 V 21 H 17 Z M 18.5,18 H 19.5" /></Canvas></Viewbox>
+                    </Border>
+                    <Border x:Name="CompanionUpdateBadge" IsVisible="False" Background="{DynamicResource Positive}"
+                            Width="18" Height="18" CornerRadius="9" BorderThickness="2" BorderBrush="{DynamicResource WindowSurface}"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-3,0">
+                      <Path Width="10" Height="10" Data="M5 9 V1 M1 5 L5 1 L9 5" Stroke="{DynamicResource InputSurface}"
+                            StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Border>
+                  </Grid>
+                  <TextBlock Text="Компаньон" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center" />
+                </StackPanel>
               </Button>
               <Button Classes="tile" Click="RefreshButton_Click" ToolTip.Tip="Обновить устройства">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#596273"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 20,7 V 12 H 15 M 4,17 V 12 H 9 M 5.5,9 A 8,8 0 0 1 19,8 M 18.5,15 A 8,8 0 0 1 5,16" /></Canvas></Viewbox></Border><TextBlock Text="Обновить" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
@@ -309,8 +400,8 @@
         </ScrollViewer>
 
         <StackPanel Grid.Row="2" Margin="3,7,3,0">
-          <TextBlock x:Name="PanelStatusText" Text="Готово" FontSize="10"
-                     Foreground="{DynamicResource Secondary}" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="PanelStatusText" Text="Готово" FontSize="11" Classes="subtle"
+                     TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </Grid>
     </Border>

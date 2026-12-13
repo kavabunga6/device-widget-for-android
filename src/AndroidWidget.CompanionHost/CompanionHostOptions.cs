@@ -12,7 +12,8 @@ public sealed record CompanionDeviceState(
     DateTimeOffset LastSeen,
     DeviceStatusMessage? Status = null,
     NotificationMessage? LatestNotification = null,
-    string? ClientTag = null);
+    string? ClientTag = null,
+    DateTimeOffset? StatusUpdatedAt = null);
 
 public sealed record CompanionNotification(
     string? ClientTag,

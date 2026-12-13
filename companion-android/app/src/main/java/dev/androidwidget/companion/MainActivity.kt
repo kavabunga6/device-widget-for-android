@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var notificationAccessText: TextView
     private lateinit var store: SecurePairingStore
+    private var pairingConfirmation: AlertDialog? = null
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -42,18 +43,24 @@ class MainActivity : Activity() {
         val content = createContent()
         setContentView(content)
         configureSafeAreas(content)
-        handlePairingIntent(intent)
-        requestNotificationPermission()
-        if (store.loadAuthenticated() != null) {
+        val pairingRequested = savedInstanceState == null && handlePairingIntent(intent)
+        if (pairingConfirmation == null) requestNotificationPermission()
+        if (!pairingRequested && savedInstanceState == null && store.loadAuthenticated() != null) {
             statusText.text = "Найдено сохранённое сопряжение"
-            CompanionConnectionService.startSaved(this)
+            reconnect()
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handlePairingIntent(intent)
+        if (!handlePairingIntent(intent) && store.loadAuthenticated() != null) reconnect()
+    }
+
+    override fun onDestroy() {
+        pairingConfirmation?.dismiss()
+        pairingConfirmation = null
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -71,6 +78,7 @@ class MainActivity : Activity() {
             registerReceiver(stateReceiver, filter, RECEIVER_NOT_EXPORTED)
         else
             @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(stateReceiver, filter)
+        CompanionConnectionService.currentState?.let { statusText.text = it }
     }
 
     override fun onStop() {
@@ -93,7 +101,7 @@ class MainActivity : Activity() {
 
         content.addView(text("Сопряжение", 18f, Color.WHITE, true).withTopMargin(30))
         content.addView(text(
-            "В desktop-приложении нажмите «Новый код», скопируйте ссылку и вставьте её сюда.",
+            "Откройте «Компаньон» в виджете на компьютере. Ссылка придёт автоматически. Если этого не произошло, вставьте её сюда.",
             13f,
             Color.rgb(197, 199, 206),
         ).withTopMargin(6))
@@ -102,14 +110,19 @@ class MainActivity : Activity() {
             setHintTextColor(Color.rgb(120, 124, 134))
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(43, 45, 49))
-            minLines = 3
+            isSaveEnabled = false
+            minLines = 2
+            maxLines = 4
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         content.addView(pairingInput.withTopMargin(12))
 
-        content.addView(button("Подключить") { connect() }.withTopMargin(12))
+        content.addView(button("Подключить по ссылке") { connect(pairingInput.text.toString()) }.withTopMargin(12))
+        if (store.loadAuthenticated() != null)
+            content.addView(button("Восстановить связь") { reconnect() }.withTopMargin(8))
 
-        statusText = text("Ожидаю ссылку сопряжения", 13f, Color.rgb(139, 124, 255))
+        statusText = text("Ожидаю ссылку сопряжения", 14f, Color.rgb(179, 167, 255))
+        statusText.accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         content.addView(statusText.withTopMargin(12))
 
         content.addView(text("Уведомления", 18f, Color.WHITE, true).withTopMargin(30))
@@ -165,22 +178,54 @@ class MainActivity : Activity() {
         root.requestApplyInsets()
     }
 
-    private fun connect() {
-        val value = pairingInput.text.toString()
-        runCatching { PairingConfig.parse(value) }
-            .onSuccess {
-                statusText.text = "Запускаю защищённое подключение…"
-                CompanionConnectionService.startPairing(this, value)
-            }
-            .onFailure { statusText.text = it.message ?: "Некорректная ссылка" }
+    private fun reconnect() {
+        runCatching { CompanionConnectionService.startSaved(this) }
+            .onFailure { statusText.text = "Не удалось запустить службу. Откройте компаньон ещё раз." }
     }
 
-    private fun handlePairingIntent(intent: Intent?) {
+    private fun connect(value: String) {
+        runCatching {
+            PairingConfig.parse(value)
+            statusText.text = "Подключаюсь к компьютеру…"
+            CompanionConnectionService.startPairing(this, value)
+            pairingInput.text.clear()
+        }.onFailure { statusText.text = it.message ?: "Не удалось открыть ссылку" }
+    }
+
+    private fun handlePairingIntent(intent: Intent?): Boolean {
         val pairingUri = intent?.data?.toString().orEmpty()
-        if (pairingUri.isBlank())
-            return
-        pairingInput.setText(pairingUri)
-        connect()
+        if (pairingUri.isBlank()) return false
+        intent?.data = null
+        val config = runCatching { PairingConfig.parse(pairingUri) }.getOrElse {
+            statusText.text = it.message ?: "Не удалось открыть ссылку"
+            return true
+        }
+
+        // An ordinary VIEW intent can come from any browser or app. Only the protected
+        // alias used by the desktop may automatically start a loopback pairing.
+        if (intent?.component?.className == "$packageName.AdbPairingActivity" && config.host == "127.0.0.1") {
+            pairingConfirmation?.dismiss()
+            connect(pairingUri)
+            return true
+        }
+        if (pairingConfirmation != null) return true
+        val code = config.pairingCode.orEmpty().chunked(3).joinToString(" ")
+        pairingConfirmation = AlertDialog.Builder(this)
+            .setTitle("Подключить компьютер?")
+            .setMessage(
+                "Сверьте код $code с кодом в виджете на компьютере.\n\n" +
+                    "Адрес ${config.host}:${config.port}\n\n" +
+                    "После подключения компьютер сможет получать уведомления, если вы разрешили к ним доступ. " +
+                    "Если вы не начинали сопряжение, нажмите «Отмена».",
+            )
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Код совпадает") { _, _ ->
+                connect(pairingUri)
+                requestNotificationPermission()
+            }
+            .setOnDismissListener { pairingConfirmation = null }
+            .show()
+        return true
     }
 
     private fun requestNotificationPermission() {

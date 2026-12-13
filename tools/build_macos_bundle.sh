@@ -151,7 +151,7 @@ if [[ " $binary_architectures " != *" $expected_architecture "* ]]; then
 fi
 
 COPYFILE_DISABLE=1 tar -czf "$archive" -C "$work_root" "Device Widget.app"
-archive_mode="$(tar -tvzf "$archive" | awk '$0 ~ /\/DeviceWidget$/ { print $1; exit }')"
+archive_mode="$(tar -tvzf "$archive" | awk '$0 ~ /\/DeviceWidget$/ { print $1 }')"
 if [[ "$archive_mode" != *x* ]]; then
   echo "Executable permission was not preserved in archive: $archive_mode" >&2
   exit 1
@@ -173,12 +173,12 @@ if ! grep -Fxq "Device Widget.app/Contents/Resources/tools/scrcpy-$scrcpy_versio
   echo "Bundled scrcpy is missing from archive." >&2
   exit 1
 fi
-adb_archive_mode="$(tar -tvzf "$archive" | awk '$0 ~ "Resources/tools/scrcpy-4.0/adb$" { print $1; exit }')"
+adb_archive_mode="$(tar -tvzf "$archive" | awk '$0 ~ "Resources/tools/scrcpy-4.0/adb$" { print $1 }')"
 if [[ "$adb_archive_mode" != *x* ]]; then
   echo "Bundled adb executable permission was not preserved: $adb_archive_mode" >&2
   exit 1
 fi
-scrcpy_archive_mode="$(tar -tvzf "$archive" | awk '$0 ~ "Resources/tools/scrcpy-4.0/scrcpy$" { print $1; exit }')"
+scrcpy_archive_mode="$(tar -tvzf "$archive" | awk '$0 ~ "Resources/tools/scrcpy-4.0/scrcpy$" { print $1 }')"
 if [[ "$scrcpy_archive_mode" != *x* ]]; then
   echo "Bundled scrcpy executable permission was not preserved: $scrcpy_archive_mode" >&2
   exit 1

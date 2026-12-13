@@ -105,7 +105,7 @@ if [[ "$rid" == "linux-arm64" && "$machine" != *"ARM aarch64"* && "$machine" != 
 fi
 
 tar -czf "$archive" -C "$work_root" DeviceWidget
-archive_mode="$(tar -tvzf "$archive" | awk '$NF == "DeviceWidget/DeviceWidget" { print $1; exit }')"
+archive_mode="$(tar -tvzf "$archive" | awk '$NF == "DeviceWidget/DeviceWidget" { print $1 }')"
 if [[ "$archive_mode" != *x* ]]; then
   echo "Executable permission was not preserved in archive: $archive_mode" >&2
   exit 1

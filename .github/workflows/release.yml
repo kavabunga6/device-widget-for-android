@@ -1,0 +1,114 @@
+name: Desktop and companion release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  companion:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      apk: ${{ steps.prepare.outputs.apk }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the signed APK and prepare the standalone asset
+        id: prepare
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?)$') { throw 'Invalid version tag.' }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          ./tools/companion_release.ps1 -OutputDirectory (Join-Path $PWD 'artifacts/companion')
+          $apk = Get-ChildItem -LiteralPath artifacts/companion -Filter '*.apk' -File
+          if (@($apk).Count -ne 1) { throw 'Expected one signed companion APK.' }
+          "apk=$($apk.Name)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeviceWidget-companion
+          path: artifacts/companion/*.apk
+          if-no-files-found: error
+
+  windows:
+    needs: companion
+    uses: ./.github/workflows/windows-packages.yml
+    with:
+      version: ${{ needs.companion.outputs.version }}
+  linux:
+    needs: companion
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      version: ${{ needs.companion.outputs.version }}
+  macos:
+    needs: companion
+    uses: ./.github/workflows/macos-packages.yml
+    with:
+      version: ${{ needs.companion.outputs.version }}
+
+  publish:
+    needs: [companion, windows, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DeviceWidget-*
+          path: packaged
+          merge-multiple: true
+      - name: Check all packages and publish one set of checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.companion.outputs.version }}
+          APK: ${{ needs.companion.outputs.apk }}
+        run: |
+          set -euo pipefail
+          cp THIRD_PARTY_NOTICES.md packaged/
+          cd packaged
+          cmp "$APK" ../vendor/DeviceWidget-Companion.apk
+          prefix="DeviceWidget-for-Android-$VERSION"
+          for arch in x64 arm64; do
+            test -s "$prefix-win-$arch.zip"
+            test -s "$prefix-win-$arch-Setup.exe"
+            test -s "$prefix-linux-$arch.tar.gz"
+            test -s "$prefix-osx-$arch.tar.gz"
+          done
+          # A bare tag may arrive before the release notes and corresponding-source archives.
+          # Keep new releases in draft until the maintainer has attached those files.
+          if ! release_id="$(gh release view "$GITHUB_REF_NAME" --json databaseId --jq '.databaseId')"; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes "Device Widget for Android $GITHUB_REF_NAME" "$APK"
+            release_id="$(gh release view "$GITHUB_REF_NAME" --json databaseId --jq '.databaseId')"
+          fi
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          # Preserve checksums of existing source archives using asset metadata only.
+          sha256sum -- * > ../sums
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \
+            --jq '.[] | [.name, .digest] | @tsv' > ../assets.tsv
+          while IFS=$'\t' read -r name digest; do
+            if [[ "$name" == SHA256SUMS.txt || -f "$name" ]]; then continue; fi
+            [[ "$name" != *.apk && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+              echo "Unexpected APK or missing digest for an existing release file: $name" >&2
+              exit 1
+            }
+            printf '%s  %s\n' "${digest#sha256:}" "$name" >> ../sums
+          done < ../assets.tsv
+          LC_ALL=C sort -k2 ../sums > ../SHA256SUMS.txt
+          apk_digest="$(sha256sum "$APK" | cut -d ' ' -f1)"
+          expected_apk="$(printf '%s\tsha256:%s' "$APK" "$apk_digest")"
+          if ! grep -Fxq "$expected_apk" ../assets.tsv; then
+            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+          fi
+          gh release upload "$GITHUB_REF_NAME" DeviceWidget-for-Android-* THIRD_PARTY_NOTICES.md --clobber
+          gh release upload "$GITHUB_REF_NAME" ../SHA256SUMS.txt --clobber
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \
+            --jq '.[] | [.name, .digest] | @tsv' > ../published.tsv
+          grep -Fxq "$expected_apk" ../published.tsv

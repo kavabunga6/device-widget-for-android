@@ -6,6 +6,8 @@
     <RootNamespace>AndroidWidget.Infrastructure</RootNamespace>
   </PropertyGroup>
 
+  <Import Project="..\CompanionBundle.props" />
+
   <ItemGroup>
     <ProjectReference Include="..\AndroidWidget.Core\AndroidWidget.Core.csproj" />
   </ItemGroup>
@@ -15,13 +17,5 @@
                       LogicalName="AndroidWidget.Infrastructure.Bundled.scrcpy-win64-v4.0.zip" />
     <EmbeddedResource Include="..\..\vendor\scrcpy-LICENSE.txt"
                       LogicalName="AndroidWidget.Infrastructure.Bundled.scrcpy-LICENSE.txt" />
-    <EmbeddedResource Include="..\..\companion-android\app\build\outputs\apk\release\app-release.apk"
-                      Condition="Exists('..\..\companion-android\app\build\outputs\apk\release\app-release.apk')"
-                      LogicalName="AndroidWidget.Infrastructure.Bundled.DeviceWidget-Companion.apk" />
-    <EmbeddedResource Include="..\..\companion-android\app\build\outputs\apk\debug\app-debug.apk"
-                      Condition="!Exists('..\..\companion-android\app\build\outputs\apk\release\app-release.apk') And Exists('..\..\companion-android\app\build\outputs\apk\debug\app-debug.apk')"
-                      LogicalName="AndroidWidget.Infrastructure.Bundled.DeviceWidget-Companion.apk" />
-    <EmbeddedResource Include="..\..\companion-android\version.properties"
-                      LogicalName="AndroidWidget.Infrastructure.Bundled.companion-version.properties" />
   </ItemGroup>
 </Project>
