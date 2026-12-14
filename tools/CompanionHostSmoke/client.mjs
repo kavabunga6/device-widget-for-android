@@ -60,6 +60,7 @@ await handshake;
 
 sendJson({
   protocolVersion: 1,
+  ...(label === 'second' ? { supportsSharing: true } : {}),
   mode: 'pair',
   device: {
     installationId,
@@ -73,19 +74,62 @@ sendJson({
 });
 const hello = JSON.parse((await nextFrame()).payload.toString('utf8'));
 if (!hello.accepted || typeof hello.authToken !== 'string' || hello.authToken.length < 20)
-  throw new Error(`Pairing rejected: ${JSON.stringify(hello)}`);
+  throw new Error('Pairing rejected or missing token.');
+if (Boolean(hello.supportsSharing) !== (label === 'second')) throw new Error('Unexpected capability negotiation.');
 
 sendJson({ type: 'status', batteryPercent: 73, isCharging: false, isScreenOn: true, isLocked: false,
   sentAtUnixMilliseconds: Date.now() });
 sendJson({ type: 'notification', notificationId: `smoke-${label}`, packageName: 'dev.androidwidget.smoke',
   appName: 'Messages', title: 'Alex', preview: `Companion protocol works: ${label}`,
   postedAtUnixMilliseconds: Date.now() });
+if (hello.supportsSharing) await shareScenarios();
 await new Promise(resolve => setTimeout(resolve, 150));
 sendFrame(0x8, Buffer.from([0x03, 0xe8]));
 const close = await nextFrame();
 if (close.opcode !== 0x8) throw new Error('Server did not acknowledge the close frame.');
 socket.end();
 console.log('TLS client: PASS');
+
+async function shareScenarios() {
+  const nextId = () => crypto.randomBytes(16).toString('hex');
+  async function expect(type, id, fields = {}) {
+    const frame = await nextFrame();
+    if (frame.opcode !== 1) throw new Error('Expected a data message.');
+    const reply = JSON.parse(frame.payload.toString('utf8'));
+    if (reply.type !== type || (id && reply.id !== id) ||
+        Object.entries(fields).some(([key, value]) => reply[key] !== value))
+      throw new Error('Unexpected reply to ' + type);
+    return reply;
+  }
+  const offer = fields => {
+    const id = nextId();
+    sendJson({ type: 'shareOffer', id, ...fields });
+    return id;
+  };
+
+  const textId = offer({ text: 'Привет!\nС телефона 📱' });
+  const reply = await expect('shareText', null, { text: 'Ответ с ПК\nhttps://example.org/' });
+  sendJson({ type: 'shareTextResult', id: reply.id, success: true });
+  await expect('shareResult', textId, { success: true });
+
+  const rejected = offer({ files: [{ name: 'refused.txt', size: 12 }] });
+  await expect('shareResult', rejected, { success: false });
+  const first = Buffer.from('Кот');
+  const digest = data => crypto.createHash('sha256').update(data).digest('hex');
+  const files = offer({ files: [{ name: '../photo.txt', size: first.length }, { name: 'NUL.txt' }] });
+  await expect('shareAccept', files);
+  sendJson({ type: 'shareChunk', id: files, index: 0, offset: 0, data: first.toString('base64') });
+  sendJson({ type: 'shareChunk', id: files, index: 0, offset: first.length, data: '', sha256: digest(first) });
+  await expect('shareAck', files, { processed: 2 });
+  sendJson({ type: 'shareChunk', id: files, index: 1, offset: 0, data: '', sha256: digest(Buffer.alloc(0)) });
+  await expect('shareAck', files, { processed: 3 });
+  await expect('shareResult', files, { success: true });
+
+  const damaged = offer({ files: [{ name: 'damaged.txt' }] });
+  await expect('shareAccept', damaged);
+  sendJson({ type: 'shareChunk', id: damaged, index: 0, offset: 0, data: '', sha256: digest(first) });
+  await expect('shareResult', damaged, { success: false });
+}
 
 function sendJson(value) {
   sendFrame(0x1, Buffer.from(JSON.stringify(value), 'utf8'));

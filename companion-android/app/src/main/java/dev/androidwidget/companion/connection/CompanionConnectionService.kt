@@ -23,6 +23,7 @@ import dev.androidwidget.companion.R
 import dev.androidwidget.companion.notifications.NotificationRelayService
 import dev.androidwidget.companion.protocol.PairingConfig
 import dev.androidwidget.companion.security.SecurePairingStore
+import dev.androidwidget.companion.sharing.ShareConnection
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -38,6 +39,8 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+
+internal enum class ConnectionPhase { IDLE, CONNECTING, CONNECTED, FAILED }
 
 class CompanionConnectionService : Service() {
     private lateinit var store: SecurePairingStore
@@ -84,7 +87,7 @@ class CompanionConnectionService : Service() {
         if (config != null) {
             // An activity recreated during pairing must not replace its socket with a saved one.
             if (pairingUri.isNullOrBlank() && socket != null && (activeConfig?.pairingCode != null || activeConfig == config)) {
-                publishState(if (authenticated) "Подключено к ${config.host}" else "Идёт подключение…")
+                if (authenticated) publishConnected() else publishState("Идёт подключение…", ConnectionPhase.CONNECTING)
             } else {
                 reconnectDelay = RECONNECT_DELAY_MILLIS
                 connect(config)
@@ -98,9 +101,11 @@ class CompanionConnectionService : Service() {
     override fun onDestroy() {
         destroyed = true
         currentState = null
+        phase = ConnectionPhase.IDLE
         activeConfig = null
         authenticated = false
         CompanionBus.detach()
+        ShareConnection.detach()
         mainHandler.removeCallbacksAndMessages(null)
         val closingSocket = socket
         socket = null
@@ -125,11 +130,12 @@ class CompanionConnectionService : Service() {
         activeConfig = config
         authenticated = false
         CompanionBus.detach()
+        ShareConnection.detach()
         val previous = socket
         socket = null
         previous?.cancel()
         releaseClient()
-        publishState("Подключение к ${config.host}…")
+        publishState("Подключение к компьютеру…", ConnectionPhase.CONNECTING)
 
         runCatching { openSocket(config) }.onFailure {
             releaseClient()
@@ -169,8 +175,15 @@ class CompanionConnectionService : Service() {
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) = forCurrent(webSocket) {
-            if (authenticated) return@forCurrent
+            if (text.length > 64 * 1024) {
+                webSocket.cancel()
+                return@forCurrent
+            }
             val response = runCatching { JSONObject(text) }.getOrNull()
+            if (authenticated) {
+                response?.let { ShareConnection.receive(this@CompanionConnectionService, it) }
+                return@forCurrent
+            }
             if (response == null || !response.optBoolean("accepted")) {
                 reject(webSocket, if (config.pairingCode != null)
                     "Код не принят или истёк. Создайте новый код на компьютере."
@@ -190,7 +203,11 @@ class CompanionConnectionService : Service() {
             reconnectDelay = RECONNECT_DELAY_MILLIS
             authenticated = true
             CompanionBus.attach { payload -> webSocket.send(payload) }
-            publishState("Подключено к ${config.host}")
+            ShareConnection.attach(
+                response.optString("computerName", "Компьютер"), config.fingerprint,
+                response.optBoolean("supportsSharing", false),
+            ) { payload -> webSocket.send(payload) }
+            publishConnected()
             mainHandler.removeCallbacks(statusUpdate)
             mainHandler.post(statusUpdate)
         }
@@ -221,6 +238,7 @@ class CompanionConnectionService : Service() {
         socket = null
         authenticated = false
         CompanionBus.detach()
+        ShareConnection.detach()
         mainHandler.removeCallbacks(statusUpdate)
         mainHandler.removeCallbacks(helloTimeout)
         mainHandler.removeCallbacks(reconnect)
@@ -248,6 +266,7 @@ class CompanionConnectionService : Service() {
             .put("apiLevel", Build.VERSION.SDK_INT)
         return JSONObject()
             .put("protocolVersion", 1)
+            .put("supportsSharing", true)
             .put("mode", mode)
             .put("device", device)
             .put("credential", credential)
@@ -284,7 +303,13 @@ class CompanionConnectionService : Service() {
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
     }
 
-    private fun publishState(message: String) {
+    private fun publishConnected() {
+        val computer = ShareConnection.peer?.computer
+        publishState(if (computer == null) "Подключено" else "Подключено · $computer", ConnectionPhase.CONNECTED)
+    }
+
+    private fun publishState(message: String, state: ConnectionPhase = ConnectionPhase.FAILED) {
+        phase = state
         currentState = message
         promoteToForeground(message)
         sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra(EXTRA_STATE, message))
@@ -298,7 +323,7 @@ class CompanionConnectionService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = android.app.Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_companion)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(message)
             .setContentIntent(openIntent)
@@ -336,6 +361,8 @@ class CompanionConnectionService : Service() {
     }
 
     companion object {
+        internal var phase = ConnectionPhase.IDLE
+            private set
         @Volatile
         var currentState: String? = null
             private set

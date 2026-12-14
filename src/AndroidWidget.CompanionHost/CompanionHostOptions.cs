@@ -13,7 +13,8 @@ public sealed record CompanionDeviceState(
     DeviceStatusMessage? Status = null,
     NotificationMessage? LatestNotification = null,
     string? ClientTag = null,
-    DateTimeOffset? StatusUpdatedAt = null);
+    DateTimeOffset? StatusUpdatedAt = null,
+    bool SupportsSharing = false);
 
 public sealed record CompanionNotification(
     string? ClientTag,

@@ -136,7 +136,8 @@ internal sealed class TransferQueueWindow : Window
             current.Activate();
             return;
         }
-        var files = _destinationWindow = new RemoteFilesWindow(_runtime.Adb, device.Serial, "/sdcard/Download")
+        var files = _destinationWindow = new RemoteFilesWindow(_runtime.Adb, device.Serial, "/sdcard/Download",
+            _runtime.Settings, device.Key)
         {
             Topmost = Topmost
         };

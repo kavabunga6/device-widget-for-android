@@ -9,7 +9,7 @@ using Avalonia.Threading;
 
 namespace AndroidWidget.Desktop;
 
-internal enum SettingsPage { General, Connections, Mini, Media, Diagnostics }
+internal enum SettingsPage { General, Connections, Mini, Actions, Hotkeys, Media, Diagnostics }
 
 internal sealed partial class SettingsWindow : Window
 {
@@ -33,18 +33,24 @@ internal sealed partial class SettingsWindow : Window
         _history = history;
         InitializeComponent();
         VersionText.Text = ProductVersion.Label;
-        _pages = [GeneralPage, ConnectionsPage, MiniPage, MediaPage, DiagnosticsPage];
+        _pages = [GeneralPage, ConnectionsPage, MiniPage, ActionsPage, HotkeysPage, MediaPage, DiagnosticsPage];
         _slots = [MiniFirst, MiniSecond, MiniThird];
         _durations = new[] { 5, 10, 15, 30, 60, _store.Current.NotificationDurationSeconds }.Distinct().Order().ToArray();
         DurationCombo.ItemsSource = _durations.Select(x => $"{x} с").ToArray();
         PresetCombo.ItemsSource = new[] { "Быстрее", "Баланс", "Выше качество" };
+        LowBattery.ItemsSource = Enumerable.Range(1, 9).Select(x => $"{x * 5}%").ToArray();
+        HighBattery.ItemsSource = Enumerable.Range(10, 11).Select(x => $"{x * 5}%").ToArray();
+        LowBattery.SelectionChanged += BatteryLevelChanged;
+        HighBattery.SelectionChanged += BatteryLevelChanged;
+        SetupShortcutSettings();
         foreach (var slot in _slots)
         {
             slot.ItemsSource = MiniAction.Options;
             slot.SelectionChanged += ActionChanged;
         }
         foreach (var toggle in new[] { AutoStartToggle, TopmostToggle, EcoToggle, NotificationsToggle,
-                     ReconnectToggle, NotifyPhotosToggle, AutoImportToggle, GuideToggle })
+                     ReconnectToggle, NotifyPhotosToggle, AutoImportToggle, ImportScreensToggle, GuideToggle,
+                     BatteryToggle, HotkeysToggle })
             toggle.IsCheckedChanged += SettingChanged;
         SyncSettings();
         UpdateEventCount();
@@ -69,6 +75,7 @@ internal sealed partial class SettingsWindow : Window
             _runtime.CompanionDeviceChanged -= CompanionChanged;
             _store.Changed -= SettingsChanged;
             _runtime.Notifications.Changed -= NotificationsChanged;
+            StopEditingShortcut();
             _lifetime.Cancel();
             _lifetime.Dispose();
         };
@@ -93,6 +100,7 @@ internal sealed partial class SettingsWindow : Window
     {
         var selected = Navigation.SelectedIndex;
         if (selected < 0 || selected >= _pages.Length || _lifetime.IsCancellationRequested) return;
+        StopEditingShortcut();
         _page = (SettingsPage)selected;
         for (var i = 0; i < _pages.Length; i++)
             _pages[i].IsVisible = selected == i;
@@ -123,6 +131,8 @@ internal sealed partial class SettingsWindow : Window
             case SettingsPage.Connections: RenderConnections(); break;
             case SettingsPage.Diagnostics: RenderAdb(); break;
             case SettingsPage.Mini: RenderMiniStatus(); break;
+            case SettingsPage.Actions: RenderDrawerOptions(); break;
+            case SettingsPage.Hotkeys: RenderShortcuts(); break;
         }
     }
 
@@ -144,6 +154,12 @@ internal sealed partial class SettingsWindow : Window
             NotifyPhotosToggle.IsChecked = settings.NotifyNewPhotos;
             AutoImportToggle.IsChecked = settings.AutoImportPhotos;
             GuideToggle.IsChecked = settings.ShowScreenRecordingGuide;
+            ImportScreensToggle.IsChecked = settings.ImportScreenshots;
+            BatteryToggle.IsChecked = settings.BatteryAlerts;
+            BatteryLevels.IsVisible = settings.BatteryAlerts;
+            LowBattery.SelectedIndex = settings.LowBatteryPercent / 5 - 1;
+            HighBattery.SelectedIndex = settings.HighBatteryPercent / 5 - 10;
+            HotkeysToggle.IsChecked = settings.EnableHotkeys;
             var preset = Array.IndexOf(Presets, settings.ScrcpyPreset);
             PresetCombo.SelectedIndex = preset < 0 ? 1 : preset;
             SetFolder(ScreenshotFolderText, settings.ScreenshotFolder);
@@ -204,7 +220,21 @@ internal sealed partial class SettingsWindow : Window
             ReconnectWifi = ReconnectToggle.IsChecked == true,
             NotifyNewPhotos = NotifyPhotosToggle.IsChecked == true,
             AutoImportPhotos = AutoImportToggle.IsChecked == true,
+            ImportScreenshots = ImportScreensToggle.IsChecked == true,
+            BatteryAlerts = BatteryToggle.IsChecked == true,
+            EnableHotkeys = HotkeysToggle.IsChecked == true,
             ShowScreenRecordingGuide = GuideToggle.IsChecked == true
+        });
+    }
+
+    private void BatteryLevelChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || _lifetime.IsCancellationRequested || LowBattery.SelectedIndex < 0 ||
+            HighBattery.SelectedIndex < 0) return;
+        _store.Update(current => current with
+        {
+            LowBatteryPercent = (LowBattery.SelectedIndex + 1) * 5,
+            HighBatteryPercent = (HighBattery.SelectedIndex + 10) * 5
         });
     }
 

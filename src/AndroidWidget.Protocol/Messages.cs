@@ -12,13 +12,16 @@ public sealed record ClientHello(
     int ProtocolVersion,
     string Mode,
     DeviceIdentity Device,
-    string Credential);
+    string Credential,
+    bool SupportsSharing = false);
 
 public sealed record ServerHello(
     int ProtocolVersion,
     bool Accepted,
     string? AuthToken = null,
-    string? Error = null);
+    string? Error = null,
+    bool SupportsSharing = false,
+    string? ComputerName = null);
 
 public sealed record DeviceStatusMessage(
     string Type,

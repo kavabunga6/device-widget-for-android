@@ -90,9 +90,13 @@ internal sealed partial class CompanionWindow : Window
         var bundled = _runtime.Companion.Bundled;
         var installed = _package.Installed;
         var hasApp = state is DesktopCompanionState.Installed or DesktopCompanionState.UpdateAvailable;
-        PackageVersionText.Text = installed is not null ? $"На телефоне {installed.Label}"
+        var showBuild = installed is not null && bundled is not null &&
+            installed.Label == bundled.Label && installed.Code != bundled.Code;
+        string VersionLabel(CompanionVersion version) =>
+            showBuild ? $"{version.Label} · сборка {version.Code}" : version.Label;
+        PackageVersionText.Text = installed is not null ? $"На телефоне {VersionLabel(installed)}"
             : hasApp ? "Версия на телефоне неизвестна" : "Компаньон на телефоне";
-        BundleText.Text = bundled is not null ? $"В виджете {bundled.Label}" : "В сборке нет APK";
+        BundleText.Text = bundled is not null ? $"В виджете {VersionLabel(bundled)}" : "В сборке нет APK";
         CompanionStateText.Text = state switch
         {
             DesktopCompanionState.UpdateAvailable => "Доступно обновление",

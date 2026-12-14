@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Device Widget Companion</string>
-    <string name="notification_access_label">Device Widget notifications</string>
+    <string name="notification_access_label">Device Widget · уведомления с телефона</string>
     <string name="connection_channel">Связь с компьютером</string>
+    <string name="share_to_pc">На компьютер · Device Widget</string>
+    <string name="inbox_channel">Текст с компьютера</string>
 </resources>

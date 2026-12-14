@@ -19,6 +19,7 @@ public sealed partial class App : Application
     private SettingsWindow? _settingsWindow;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private bool _exitRequested;
+    internal DesktopHotkeys? Hotkeys { get; private set; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -33,7 +34,12 @@ public sealed partial class App : Application
                 ? ThemeVariant.Light
                 : ThemeVariant.Dark;
             _runtime.DevicesChanged += Runtime_DevicesChanged;
-            desktop.Exit += (_, _) => DisposeTrayIcon();
+            Hotkeys = new DesktopHotkeys(_runtime.Settings, RunShortcut);
+            desktop.Exit += (_, _) =>
+            {
+                Hotkeys?.Dispose();
+                DisposeTrayIcon();
+            };
             CreateTrayIcon();
             _ = _runtime.StartAsync();
         }
@@ -122,9 +128,37 @@ public sealed partial class App : Application
 
         foreach (var window in _windows.Values)
         {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
             window.Show();
             window.Activate();
         }
+    }
+
+    private void RunShortcut(string id)
+    {
+        if (_exitRequested || _runtime is null) return;
+        if (id == "show")
+        {
+            ShowWidgets();
+            return;
+        }
+
+        // Do not guess the destination of a file or clipboard when phones share a PC.
+        var target = _runtime.Settings.Current.HotkeyDevice;
+        if (_runtime.AdbError is not null || !_runtime.Devices.Any(d => d.Authorized))
+        {
+            ShowSettings(SettingsPage.Connections);
+            return;
+        }
+        var selected = ShortcutBinding.SelectPhone(_runtime.Devices, target);
+        if (selected is null)
+        {
+            ShowSettings(SettingsPage.Hotkeys);
+            _settingsWindow?.ShowTargetHint();
+            return;
+        }
+        if (_windows.TryGetValue(selected.Key, out var window)) window.RunShortcut(id);
+        else ShowSettings(SettingsPage.Connections);
     }
 
     internal void ShowWirelessAdb() => OpenSingle(ref _wirelessAdbWindow,
@@ -160,6 +194,7 @@ public sealed partial class App : Application
         if (_exitRequested)
             return;
         _exitRequested = true;
+        Hotkeys?.Dispose();
         _ = ExitAfterTrayMenuDismissalAsync();
     }
 

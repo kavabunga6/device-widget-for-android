@@ -6,9 +6,9 @@ using Avalonia.Threading;
 namespace AndroidWidget.Desktop;
 
 internal sealed record WidgetEvent(string DeviceKey, string Message, Guid? HistoryId, string? Path,
-    bool Error, bool RecordingEnded = false);
+    bool Error, bool RecordingEnded = false, bool ImportedScreenshot = false);
 
-internal sealed class DesktopRuntime : IAsyncDisposable
+internal sealed partial class DesktopRuntime : IAsyncDisposable
 {
     private DispatcherTimer? _timer;
     private readonly CancellationTokenSource _lifetime = new();
@@ -18,6 +18,7 @@ internal sealed class DesktopRuntime : IAsyncDisposable
     private readonly List<CompanionCheck> _companionChecks = [];
     private readonly Dictionary<string, long> _reverseAttempts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PhotoSession> _photoSessions = new(StringComparer.Ordinal);
+    private readonly DesktopBatteryAlerts _battery = new();
     private DesktopSettings _previousSettings;
     private Task? _watch;
     private Task? _refresh;
@@ -52,7 +53,8 @@ internal sealed class DesktopRuntime : IAsyncDisposable
         Host.DeviceChanged += (_, state) => CompanionDeviceChanged?.Invoke(this, state);
         Host.NotificationReceived += (_, notification) => NotificationReceived?.Invoke(this, notification);
         Photos.PhotoDetected += (_, e) => Publish(e.Device.Key, e.Device.Name, e.Message,
-            "Фото", e.IsError, e.LocalPath, notify: e.Notify);
+            e.IsScreenshot ? "Снимки" : "Фото", e.IsError, e.LocalPath, notify: e.Notify,
+            importedScreenshot: e.IsScreenshot && !e.IsError && e.LocalPath is not null);
         Transfers.Finished += (_, item) => post(() =>
             Publish(item.DeviceKey, item.DeviceName, $"{item.Name} · {item.Message}",
                 item.IsApk ? "Приложения" : "Передачи", item.State == DesktopTransferState.Failed,
@@ -62,6 +64,7 @@ internal sealed class DesktopRuntime : IAsyncDisposable
                 ? $"Видео сохранено · {Path.GetFileName(e.OutputPath)}" : e.Error!,
                 "Записи", !e.Saved, e.Saved ? e.OutputPath : null, recordingEnded: true));
         Settings.Changed += SettingsChanged;
+        Host.ShareRequested += ShareRequested;
     }
 
     public DesktopSettingsStore Settings { get; }
@@ -87,11 +90,12 @@ internal sealed class DesktopRuntime : IAsyncDisposable
     public event EventHandler? StatusChanged;
 
     public void Publish(string key, string name, string message, string kind, bool error = false,
-        string? path = null, Guid? operationId = null, bool recordingEnded = false, bool notify = true)
+        string? path = null, Guid? operationId = null, bool recordingEnded = false, bool notify = true,
+        bool importedScreenshot = false)
     {
         var id = Notifications.Add(message, key, name, kind, error, operationId);
         if (!_stopping && (notify || Notifications.SaveFailed) && (id is not null || Notifications.SaveFailed))
-            EventPosted?.Invoke(this, new(key, message, id, path, error, recordingEnded));
+            EventPosted?.Invoke(this, new(key, message, id, path, error, recordingEnded, importedScreenshot));
     }
 
     public Task StartAsync() => _startup ??= StartCoreAsync();
@@ -116,11 +120,18 @@ internal sealed class DesktopRuntime : IAsyncDisposable
         var settings = Settings.Current;
         if (_previousSettings.EcoMode != settings.EcoMode)
             _nextRefresh = _nextPhotos = _nextDiscovery = _nextReconnect = 0;
+        if (_previousSettings.BatteryAlerts != settings.BatteryAlerts ||
+            _previousSettings.LowBatteryPercent != settings.LowBatteryPercent ||
+            _previousSettings.HighBatteryPercent != settings.HighBatteryPercent)
+            _battery.Clear();
         if (_previousSettings.NotifyNewPhotos != settings.NotifyNewPhotos ||
             _previousSettings.AutoImportPhotos != settings.AutoImportPhotos ||
-            _previousSettings.PhotoImportFolder != settings.PhotoImportFolder)
+            _previousSettings.PhotoImportFolder != settings.PhotoImportFolder ||
+            _previousSettings.ImportScreenshots != settings.ImportScreenshots ||
+            _previousSettings.ScreenshotFolder != settings.ScreenshotFolder)
         {
             foreach (var session in _photoSessions.Values) session.Source.Cancel();
+            Photos.SettingsChanged(_previousSettings, settings);
             _nextPhotos = _nextRefresh = 0;
         }
         if (!settings.ReconnectWifi) _automaticConnection?.Cancel();
@@ -206,6 +217,7 @@ internal sealed class DesktopRuntime : IAsyncDisposable
             foreach (var (key, session) in _photoSessions.Where(p => p.Value.Work.IsCompleted).ToArray())
             {
                 _photoSessions.Remove(key);
+                if (session.Source.IsCancellationRequested) _nextPhotos = 0;
                 session.Source.Dispose();
                 await session.Work;
             }
@@ -214,6 +226,7 @@ internal sealed class DesktopRuntime : IAsyncDisposable
                     d.TransportId == session.TransportId))
                     session.Source.Cancel();
             Photos.RetainDevices(states.Select(d => d.Key));
+            _battery.ForgetInactive();
             var checkPhotos = Environment.TickCount64 >= _nextPhotos;
             if (checkPhotos) _nextPhotos = Environment.TickCount64 + (eco ? 60_000 : 15_000);
             _companionUpdates.RemoveWhere(key => !states.Any(d => d.Authorized && d.Key == key));
@@ -231,6 +244,8 @@ internal sealed class DesktopRuntime : IAsyncDisposable
             var reverse = new List<Task>();
             foreach (var device in states.Where(d => d.Authorized))
             {
+                if (_battery.Observe(device, Settings.Current) is { } alert)
+                    Publish(device.Key, device.Name, alert, "Заряд");
                 var attached = !previous.Any(d => SameTransport(d, device));
                 if (attached && Companion.Bundled is not null)
                 {
@@ -240,7 +255,7 @@ internal sealed class DesktopRuntime : IAsyncDisposable
                 }
                 if (attached || checkPhotos)
                 {
-                    if (!_photoSessions.ContainsKey(device.Key) && (Settings.Current.NotifyNewPhotos || Settings.Current.AutoImportPhotos))
+                    if (!_photoSessions.ContainsKey(device.Key) && DesktopPhotoMonitor.Enabled(Settings.Current))
                     {
                         var scan = CancellationTokenSource.CreateLinkedTokenSource(token);
                         _photoSessions[device.Key] = new(scan, device.Serial, device.TransportId,
@@ -262,6 +277,7 @@ internal sealed class DesktopRuntime : IAsyncDisposable
         {
             AdbError = ex.Message;
             Transfers.SetRoutes([]);
+            foreach (var session in _photoSessions.Values) session.Source.Cancel();
             _nextDiscovery = Environment.TickCount64 + (eco ? 15_000 : 5_000);
         }
         finally
@@ -390,6 +406,7 @@ internal sealed class DesktopRuntime : IAsyncDisposable
         _timer?.Stop();
         Settings.Changed -= SettingsChanged;
         _lifetime.Cancel();
+        StopExchange();
         var stop = Adb.StopRecordingsAsync();
         var drain = Transfers.DisposeAsync().AsTask();
         try

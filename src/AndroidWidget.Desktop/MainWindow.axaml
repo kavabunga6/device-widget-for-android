@@ -151,19 +151,33 @@
                 <Border x:Name="DeviceIconBorder" Width="62" Height="62" CornerRadius="21" HorizontalAlignment="Center"
                         Classes="avatar" BorderBrush="{DynamicResource AccentSurface}" BorderThickness="1">
                   <Grid>
-                    <Ellipse Width="31" Height="23" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
-                    <Ellipse Width="3" Height="3" Fill="White" Margin="-10,-2,0,0" />
-                    <Ellipse Width="3" Height="3" Fill="White" Margin="10,-2,0,0" />
-                    <Border Width="2" Height="8" CornerRadius="1" Background="{DynamicResource Accent}"
-                            Margin="-18,-31,0,0" RenderTransformOrigin="0.5,1">
-                      <Border.RenderTransform><RotateTransform Angle="-30" /></Border.RenderTransform>
-                    </Border>
-                    <Border Width="2" Height="8" CornerRadius="1" Background="{DynamicResource Accent}"
-                            Margin="18,-31,0,0" RenderTransformOrigin="0.5,1">
-                      <Border.RenderTransform><RotateTransform Angle="30" /></Border.RenderTransform>
-                    </Border>
-                    <TextBlock x:Name="StateOverlayText" IsVisible="False" FontSize="27"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Grid x:Name="AndroidGlyph">
+                      <Ellipse Width="31" Height="23" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
+                      <Ellipse Width="3" Height="3" Fill="White" Margin="-10,-2,0,0" />
+                      <Ellipse Width="3" Height="3" Fill="White" Margin="10,-2,0,0" />
+                      <Border Width="2" Height="8" CornerRadius="1" Background="{DynamicResource Accent}"
+                              Margin="-18,-31,0,0" RenderTransformOrigin="0.5,1">
+                        <Border.RenderTransform><RotateTransform Angle="-30" /></Border.RenderTransform>
+                      </Border>
+                      <Border Width="2" Height="8" CornerRadius="1" Background="{DynamicResource Accent}"
+                              Margin="18,-31,0,0" RenderTransformOrigin="0.5,1">
+                        <Border.RenderTransform><RotateTransform Angle="30" /></Border.RenderTransform>
+                      </Border>
+                    </Grid>
+                    <Viewbox x:Name="LockedGlyph" Width="32" Height="32" IsVisible="False"
+                             AutomationProperties.Name="Телефон заблокирован">
+                      <Canvas Width="24" Height="24">
+                        <Path Data="M7 10 V7 A5 5 0 0 1 17 7 V10 M6 10 H18 Q20 10 20 12 V19 Q20 21 18 21 H6 Q4 21 4 19 V12 Q4 10 6 10 Z M12 14 V17"
+                              Stroke="{DynamicResource Accent}" StrokeLineCap="Round" StrokeThickness="1.8" />
+                      </Canvas>
+                    </Viewbox>
+                    <Viewbox x:Name="AsleepGlyph" Width="32" Height="32" IsVisible="False"
+                             AutomationProperties.Name="Экран телефона выключен">
+                      <Canvas Width="24" Height="24">
+                        <Path Data="M12 3 V12 M7 6 A8 8 0 1 0 17 6"
+                              Stroke="{DynamicResource Accent}" StrokeLineCap="Round" StrokeThickness="1.8" />
+                      </Canvas>
+                    </Viewbox>
                   </Grid>
                 </Border>
                 <TextBlock x:Name="DeviceNameText" Text="Ищу устройство…" Margin="0,12,0,2"
@@ -232,9 +246,6 @@
                 <TextBlock x:Name="MiniBatteryText" Text="—" FontSize="22"
                            FontWeight="SemiBold" Foreground="{DynamicResource Primary}"
                            TextAlignment="Center" VerticalAlignment="Center" />
-                <TextBlock x:Name="MiniStateText" IsVisible="False" FontSize="22"
-                           FontWeight="SemiBold" Foreground="{DynamicResource Error}"
-                           TextAlignment="Center" VerticalAlignment="Center" />
               </Grid>
               <TextBlock x:Name="MiniDetailText" Grid.Row="3" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="5,0" Text="Ожидаю устройство" FontSize="9"
                          FontWeight="SemiBold" Foreground="{DynamicResource Secondary}"
@@ -260,9 +271,9 @@
                     <Ellipse Width="7" Height="7" Fill="#FF6969" />
                   </Border>
                 </Grid>
-                <TextBlock x:Name="FullLockTitle" Text="Телефон заблокирован" FontSize="14"
+                <TextBlock x:Name="FullLockTitle" Text="Требуется авторизация" FontSize="14"
                            FontWeight="Bold" Foreground="#FF8A8A" TextAlignment="Center" />
-                <TextBlock x:Name="FullLockHint" Text="Разблокируйте устройство"
+                <TextBlock x:Name="FullLockHint" Text="Разрешите отладку на телефоне"
                            FontSize="10" Foreground="#E3A7AC" TextAlignment="Center" />
               </StackPanel>
             </Border>
@@ -281,7 +292,7 @@
                       <Ellipse Width="6" Height="6" Fill="#FF6969" />
                     </Border>
                   </Grid>
-                  <TextBlock x:Name="MiniLockTitle" Text="Заблокирован" FontSize="10.5"
+                  <TextBlock x:Name="MiniLockTitle" Text="Разрешите ADB" FontSize="10.5"
                              FontWeight="Bold" Foreground="#FF8A8A" TextAlignment="Center"
                              TextWrapping="Wrap" MaxWidth="88" />
                 </StackPanel>
@@ -312,30 +323,37 @@
             Padding="14" CornerRadius="24" Background="{DynamicResource Surface}"
             BorderBrush="{DynamicResource Border}" BorderThickness="1">
       <Grid RowDefinitions="Auto,*,Auto">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
           <StackPanel>
             <TextBlock Text="Действия" FontSize="19" FontWeight="SemiBold"
                        Foreground="{DynamicResource Primary}" />
             <TextBlock x:Name="ProductVersionText" Margin="0,3,0,0" FontSize="10"
                        Foreground="{DynamicResource Secondary}" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="chrome" Content="‹" FontSize="20"
+          <Button Grid.Column="1" Classes="chrome" Click="CustomizeDrawer_Click"
+                  AutomationProperties.Name="Настроить действия" ToolTip.Tip="Настроить действия">
+            <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24">
+              <Path Stroke="{DynamicResource Secondary}" StrokeThickness="1.9" StrokeLineCap="Round"
+                    Data="M3 6 H8 M12 6 H21 M3 12 H14 M18 12 H21 M3 18 H6 M10 18 H21 M12 6 A2 2 0 1 1 8 6 A2 2 0 1 1 12 6 M18 12 A2 2 0 1 1 14 12 A2 2 0 1 1 18 12 M10 18 A2 2 0 1 1 6 18 A2 2 0 1 1 10 18" />
+            </Canvas></Viewbox>
+          </Button>
+          <Button Grid.Column="2" Classes="chrome" Content="‹" FontSize="20"
                   Click="CollapsePanel_Click" AutomationProperties.Name="Скрыть действия" ToolTip.Tip="Скрыть действия" />
         </Grid>
 
         <ScrollViewer Grid.Row="1" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto">
           <StackPanel>
-            <UniformGrid Columns="3" HorizontalAlignment="Stretch">
-              <Button Classes="tile" Click="ScreenButton_Click" ToolTip.Tip="Трансляция через scrcpy">
+            <UniformGrid x:Name="ActionTiles" Columns="3" HorizontalAlignment="Stretch">
+              <Button Classes="tile" Tag="screen" Click="ScreenButton_Click" ToolTip.Tip="Трансляция через scrcpy">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#7559E8"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 4,4 H 20 A 1,1 0 0 1 21,5 V 16 A 1,1 0 0 1 20,17 H 4 A 1,1 0 0 1 3,16 V 5 A 1,1 0 0 1 4,4 M 8,21 H 16 M 12,17 V 21" /></Canvas></Viewbox></Border><TextBlock Text="Экран" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button x:Name="RecordButton" Classes="tile" Click="RecordButton_Click" ToolTip.Tip="Начать запись экрана в MKV">
+              <Button x:Name="RecordButton" Classes="tile" Tag="record" Click="RecordButton_Click" ToolTip.Tip="Начать запись экрана в MKV">
                 <StackPanel><Border x:Name="RecordIconBorder" Width="48" Height="48" CornerRadius="14" Background="#C34755"><Grid><Viewbox x:Name="RecordStartIcon" Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 20,12 A 8,8 0 1 1 4,12 A 8,8 0 1 1 20,12 M 15,12 A 3,3 0 1 1 9,12 A 3,3 0 1 1 15,12" /></Canvas></Viewbox><Viewbox x:Name="RecordStopIcon" Width="24" Height="24" IsVisible="False"><Canvas Width="24" Height="24"><Path Data="M 6,6 H 18 V 18 H 6 Z" Fill="White" /></Canvas></Viewbox></Grid></Border><TextBlock x:Name="RecordButtonText" Text="Запись" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="FilesButton_Click" ToolTip.Tip="Открыть файлы телефона">
+              <Button Classes="tile" Tag="files" Click="FilesButton_Click" ToolTip.Tip="Открыть файлы телефона">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#E59A27"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 3,6 H 9 L 11,8 H 21 V 18 A 2,2 0 0 1 19,20 H 3 A 2,2 0 0 1 1,18 V 8 A 2,2 0 0 1 3,6 Z" /></Canvas></Viewbox></Border><TextBlock Text="Файлы" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="RecentPhotos_Click" ToolTip.Tip="Последние фото с камеры">
+              <Button Classes="tile" Tag="photos" Click="RecentPhotos_Click" ToolTip.Tip="Последние фото с камеры">
                 <StackPanel>
                   <Border Width="48" Height="48" CornerRadius="14" Background="#248567">
                     <Viewbox Width="24" Height="24">
@@ -347,34 +365,34 @@
                   <TextBlock Text="Фото" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <Button Classes="tile" Click="TransfersButton_Click" ToolTip.Tip="Очередь передач">
+              <Button Classes="tile" Tag="queue" Click="TransfersButton_Click" ToolTip.Tip="Очередь передач">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#287D8E"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 4,8 H 19 M 16,5 L 19,8 L 16,11 M 20,16 H 5 M 8,13 L 5,16 L 8,19" /></Canvas></Viewbox></Border><TextBlock Text="Передачи" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="NotificationsButton_Click" ToolTip.Tip="Открыть события виджета">
+              <Button Classes="tile" Tag="events" Click="NotificationsButton_Click" ToolTip.Tip="Открыть события виджета">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#7A5CC7"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 6,17 H 18 L 16.5,15 V 10 A 4.5,4.5 0 0 0 12,5.5 A 4.5,4.5 0 0 0 7.5,10 V 15 Z M 10,20 H 14 M 12,3 V 5.5" /></Canvas></Viewbox></Border><TextBlock Text="События" Margin="0,5,0,0" FontSize="9.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="ScreenshotButton_Click" ToolTip.Tip="Сохранить PNG-скриншот">
+              <Button Classes="tile" Tag="snapshot" Click="ScreenshotButton_Click" ToolTip.Tip="Сохранить PNG-скриншот">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#DD4F78"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 5,7 H 8 L 9.5,5 H 14.5 L 16,7 H 19 A 2,2 0 0 1 21,9 V 18 A 2,2 0 0 1 19,20 H 5 A 2,2 0 0 1 3,18 V 9 A 2,2 0 0 1 5,7 Z M 16,13 A 4,4 0 1 1 8,13 A 4,4 0 1 1 16,13 M 18,10 H 18.01" /></Canvas></Viewbox></Border><TextBlock Text="Снимок в файл" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="ScreenshotClipboardButton_Click" ToolTip.Tip="Скопировать PNG-скриншот в буфер обмена">
+              <Button Classes="tile" Tag="capture" Click="ScreenshotClipboardButton_Click" ToolTip.Tip="Скопировать PNG-скриншот в буфер обмена">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#A84EBB"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 5,7 H 8 L 9.5,5 H 14.5 L 16,7 H 19 A 2,2 0 0 1 21,9 V 15 M 15,18 H 21 M 18,15 V 21 M 15,13 A 3,3 0 1 1 9,13 A 3,3 0 1 1 15,13 M 5,20 H 12" /></Canvas></Viewbox></Border><TextBlock Text="Снимок в буфер" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="InstallButton_Click" ToolTip.Tip="Установить APK">
+              <Button Classes="tile" Tag="apk" Click="InstallButton_Click" ToolTip.Tip="Установить APK">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#30A66B"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 4,7 H 20 V 20 H 4 Z M 3,4 H 21 V 7 H 3 Z M 12,10 V 16 M 9.5,13.5 L 12,16 L 14.5,13.5" /></Canvas></Viewbox></Border><TextBlock Text="APK" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="ShellButton_Click" ToolTip.Tip="Открыть ADB shell">
+              <Button Classes="tile" Tag="shell" Click="ShellButton_Click" ToolTip.Tip="Открыть ADB shell">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#394252"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 4,5 H 20 V 19 H 4 Z M 7,9 L 10,12 L 7,15 M 12,15 H 17" /></Canvas></Viewbox></Border><TextBlock Text="Shell" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="ClipboardButton_Click" ToolTip.Tip="Отправить текст из буфера">
-                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#148E9E"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 8,5 H 5 V 21 H 19 V 5 H 16 M 9,3 H 15 A 1,1 0 0 1 16,4 V 7 H 8 V 4 A 1,1 0 0 1 9,3 Z M 8,11 H 16 M 8,15 H 16 M 8,19 H 13" /></Canvas></Viewbox></Border><TextBlock Text="Вставить текст" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
+              <Button Classes="tile" Tag="share" Click="ClipboardButton_Click" ToolTip.Tip="Отправить текст или ссылку через компаньон либо ввести текст по ADB">
+                <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#148E9E"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 8,5 H 5 V 21 H 19 V 5 H 16 M 9,3 H 15 A 1,1 0 0 1 16,4 V 7 H 8 V 4 A 1,1 0 0 1 9,3 Z M 8,11 H 16 M 8,15 H 16 M 8,19 H 13" /></Canvas></Viewbox></Border><TextBlock Text="Текст и ссылки" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="PowerButton_Click" ToolTip.Tip="Включить или выключить экран">
+              <Button Classes="tile" Tag="power" Click="PowerButton_Click" ToolTip.Tip="Включить или выключить экран">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#D54B43"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 12,3 V 12 M 7.05,6.05 A 8,8 0 1 0 16.95,6.05" /></Canvas></Viewbox></Border><TextBlock Text="Питание" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button Classes="tile" Click="WirelessButton_Click" ToolTip.Tip="Беспроводная отладка">
+              <Button Classes="tile" Tag="wifi" Click="WirelessButton_Click" ToolTip.Tip="Беспроводная отладка">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#326BB5"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 3,9 C 8,4.5 16,4.5 21,9 M 6,12 C 9.5,9 14.5,9 18,12 M 9.5,15 C 11,14 13,14 14.5,15 M 12,19 H 12.01" /></Canvas></Viewbox></Border><TextBlock Text="Wi-Fi ADB" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
-              <Button x:Name="CompanionButton" Classes="tile" Click="CompanionButton_Click"
+              <Button x:Name="CompanionButton" Classes="tile" Tag="companion" Click="CompanionButton_Click"
                       ToolTip.Tip="Установить, обновить или подключить компаньон">
                 <StackPanel>
                   <Grid Width="48" Height="48">
@@ -391,7 +409,7 @@
                   <TextBlock Text="Компаньон" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <Button Classes="tile" Click="RefreshButton_Click" ToolTip.Tip="Обновить устройства">
+              <Button Classes="tile" Tag="refresh" Click="RefreshButton_Click" ToolTip.Tip="Обновить устройства">
                 <StackPanel><Border Width="48" Height="48" CornerRadius="14" Background="#596273"><Viewbox Width="24" Height="24"><Canvas Width="24" Height="24"><Path Classes="actionGlyph" Data="M 20,7 V 12 H 15 M 4,17 V 12 H 9 M 5.5,9 A 8,8 0 0 1 19,8 M 18.5,15 A 8,8 0 0 1 5,16" /></Canvas></Viewbox></Border><TextBlock Text="Обновить" Margin="0,5,0,0" FontSize="10.5" HorizontalAlignment="Center"/></StackPanel>
               </Button>
             </UniformGrid>
@@ -409,7 +427,9 @@
 
   <Popup x:Name="NotificationPopup" IsLightDismissEnabled="False" WindowManagerAddShadowHint="False">
     <Border x:Name="NotificationBubbleHost" Width="340" Margin="6" Background="Transparent">
-      <StackPanel x:Name="ExternalBubblePanel" Spacing="8" />
+      <ScrollViewer x:Name="BubbleScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="ExternalBubblePanel" Spacing="8" />
+      </ScrollViewer>
     </Border>
   </Popup>
   </Grid>

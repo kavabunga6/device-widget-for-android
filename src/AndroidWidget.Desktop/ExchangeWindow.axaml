@@ -1,0 +1,97 @@
+<Window x:Class="AndroidWidget.Desktop.ExchangeWindow"
+        xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Обмен с телефоном" Icon="/Assets/AppIcon.png" Width="484" Height="392"
+        MinWidth="380" MinHeight="308" WindowStartupLocation="CenterOwner" CanResize="True"
+        Background="Transparent" TransparencyLevelHint="Transparent" WindowDecorations="None"
+        Foreground="{DynamicResource Primary}" FontSize="14">
+  <Window.Styles>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Background" Value="{DynamicResource InputSurface}" />
+    </Style>
+    <Style Selector="Button.panelAction">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Window.Styles>
+  <Border Background="{DynamicResource WindowSurface}" BorderBrush="{DynamicResource Border}"
+          BorderThickness="1" CornerRadius="18" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,16,14,14" ColumnSpacing="11"
+            Background="Transparent" PointerPressed="TitleBar_PointerPressed">
+        <Border Background="{DynamicResource AccentSurface}" Width="40" Height="40" CornerRadius="12"
+                VerticalAlignment="Center">
+          <Viewbox Width="23" Height="23">
+            <Canvas Width="24" Height="24">
+              <Path Data="M3 8 H20 M15 3 L20 8 L15 13 M21 16 H4 M9 11 L4 16 L9 21"
+                    Stroke="{DynamicResource Accent}" StrokeLineCap="Round" StrokeJoin="Round" StrokeThickness="1.8" />
+            </Canvas>
+          </Viewbox>
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock x:Name="Heading" Text="Текст и ссылки" FontWeight="SemiBold" FontSize="19"
+                     TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="Peer" Classes="caption" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Button Grid.Column="2" AutomationProperties.Name="Закрыть" Width="34" Height="34" Padding="0" CornerRadius="17"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Top"
+                Background="{DynamicResource MutedSurface}" Click="Cancel_Click">
+          <Viewbox Width="12" Height="12"><Canvas Width="12" Height="12">
+            <Path Data="M1 1 L11 11 M11 1 L1 11" Stroke="{DynamicResource Primary}" StrokeThickness="1.8" StrokeLineCap="Round"/>
+          </Canvas></Viewbox>
+        </Button>
+      </Grid>
+      <Grid Grid.Row="1" Margin="18,0" RowDefinitions="*,Auto" RowSpacing="8">
+        <TextBox x:Name="Editor" TextWrapping="Wrap" AcceptsReturn="True"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                 Background="{DynamicResource InputSurface}" BorderBrush="{DynamicResource Border}"
+                 Foreground="{DynamicResource Primary}" CornerRadius="12" Padding="12" FontSize="14"
+                 PlaceholderText="Введите текст или ссылку" AutomationProperties.Name="Текст или ссылка" />
+        <Border x:Name="Offer" IsVisible="False" Classes="panelCard" Padding="12,10">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="OfferItems" Spacing="8" />
+          </ScrollViewer>
+        </Border>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <TextBlock x:Name="Counter" Classes="caption" />
+            <TextBlock x:Name="FolderLabel" IsVisible="False" FontSize="13" FontWeight="Medium"
+                       Foreground="{DynamicResource Primary}" TextTrimming="PrefixCharacterEllipsis"
+                       TextWrapping="NoWrap" MaxLines="1" />
+          </StackPanel>
+          <Button x:Name="ChangeFolder" Grid.Column="1" Classes="panelAction soft" Click="ChangeFolder_Click"
+                  IsVisible="False" Content="Изменить…" MinWidth="100" VerticalAlignment="Center"
+                  AutomationProperties.Name="Изменить папку для входящих файлов" />
+          <Button x:Name="PasteButton" Grid.Column="1" Classes="panelAction plain" Click="Paste_Click"
+                  Content="Вставить из буфера" />
+          <Button x:Name="PreviewButton" Grid.Column="1" Classes="panelAction plain" Click="Preview_Click"
+                  IsVisible="False" Content="Показать" />
+        </Grid>
+      </Grid>
+      <StackPanel Grid.Row="2" Margin="18,8,18,18" Spacing="10">
+        <ProgressBar x:Name="Progress" IsVisible="False" Height="5" Maximum="1"
+                     Foreground="{DynamicResource ActionSurface}" />
+        <TextBlock x:Name="Hint" Classes="caption" MaxLines="3" TextTrimming="CharacterEllipsis"
+                   AutomationProperties.LiveSetting="Polite" />
+        <TextBlock x:Name="Problem" Classes="problem" IsVisible="False" FontSize="12"
+                   TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Assertive" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <Button x:Name="Alternative" Grid.Column="0" Classes="panelAction soft" HorizontalAlignment="Left"
+                  Content="Ввод ADB" Click="Alternative_Click" ToolTip.Tip="Ввести текст в активное поле на разблокированном телефоне" />
+          <Button x:Name="CancelButton" Grid.Column="1" Classes="panelAction" MinWidth="82" Content="Отмена" Click="Cancel_Click" />
+          <Button x:Name="ConfirmButton" Grid.Column="2" Classes="panelAction primary" MinWidth="112"
+                  Content="Отправить" Click="Confirm_Click" />
+        </Grid>
+      </StackPanel>
+      <Border Width="16" Height="16" Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Right"
+              Cursor="BottomRightCorner" Background="Transparent" PointerPressed="Resize_PointerPressed">
+        <Path Data="M2 12 L12 2 M7 12 L12 7" Opacity="0.5" Stroke="{DynamicResource Secondary}" StrokeThickness="1.25" />
+      </Border>
+    </Grid>
+  </Border>
+</Window>

@@ -40,6 +40,25 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
+        <activity
+            android:name=".sharing.InboxActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".sharing.ShareActivity"
+            android:exported="true"
+            android:label="@string/share_to_pc"
+            android:excludeFromRecents="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".connection.CompanionConnectionService"
             android:exported="false"

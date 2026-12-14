@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppPalette" parent="android:style/Theme.Material.Light.NoActionBar" />
+    <color name="app_background">#F5F6FA</color>
+    <color name="app_accent">#5937C6</color>
+    <bool name="light_bars">true</bool>
+</resources>

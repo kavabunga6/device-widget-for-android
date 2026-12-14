@@ -1,74 +1,69 @@
 package dev.androidwidget.companion
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.WindowInsets
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.view.View
+import android.widget.Toast
 import dev.androidwidget.companion.connection.CompanionConnectionService
+import dev.androidwidget.companion.connection.ConnectionPhase
+import dev.androidwidget.companion.notifications.NotificationRelayService
 import dev.androidwidget.companion.protocol.PairingConfig
 import dev.androidwidget.companion.security.SecurePairingStore
+import dev.androidwidget.companion.sharing.InboxActivity
+import dev.androidwidget.companion.sharing.ShareActivity
+import dev.androidwidget.companion.sharing.ShareConnection
+import dev.androidwidget.companion.sharing.SharePayload
+import dev.androidwidget.companion.ui.Dialogs
+import dev.androidwidget.companion.ui.HomeScreen
 
-class MainActivity : Activity() {
-    private lateinit var pairingInput: EditText
-    private lateinit var statusText: TextView
-    private lateinit var notificationAccessText: TextView
-    private lateinit var store: SecurePairingStore
-    private var pairingConfirmation: AlertDialog? = null
-
+class MainActivity : CompanionActivity() {
+    private lateinit var screen: HomeScreen
+    private val store by lazy { SecurePairingStore(this) }
+    private val dialogs by lazy { Dialogs(this) }
+    private var dialog: AlertDialog? = null
+    private var localError: String? = null
+    private val connectionChanged: () -> Unit = { render() }
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            statusText.text = intent?.getStringExtra(CompanionConnectionService.EXTRA_STATE).orEmpty()
+            localError = null
+            render()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = SecurePairingStore(this)
-        val content = createContent()
-        setContentView(content)
-        configureSafeAreas(content)
-        val pairingRequested = savedInstanceState == null && handlePairingIntent(intent)
-        if (pairingConfirmation == null) requestNotificationPermission()
-        if (!pairingRequested && savedInstanceState == null && store.loadAuthenticated() != null) {
-            statusText.text = "Найдено сохранённое сопряжение"
-            reconnect()
-        }
+        screen = HomeScreen(
+            this, ::settings,
+            onInbox = { startActivity(Intent(this, InboxActivity::class.java)) },
+            onFiles = ::pickFiles, onPair = ::pairManually, onRetry = ::reconnect,
+            onNotifications = { openSettings(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+        )
+        showPage(screen.root)
+        if (savedInstanceState == null && !handlePairingIntent(intent) && store.hasPairing) reconnect()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (!handlePairingIntent(intent) && store.loadAuthenticated() != null) reconnect()
-    }
-
-    override fun onDestroy() {
-        pairingConfirmation?.dismiss()
-        pairingConfirmation = null
-        super.onDestroy()
+        if (!handlePairingIntent(intent) && store.hasPairing) reconnect()
     }
 
     override fun onResume() {
         super.onResume()
-        notificationAccessText.text = if (hasNotificationAccess())
-            "Доступ к уведомлениям включён"
-        else
-            "Доступ к уведомлениям выключен"
+        render()
     }
 
     override fun onStart() {
@@ -78,118 +73,69 @@ class MainActivity : Activity() {
             registerReceiver(stateReceiver, filter, RECEIVER_NOT_EXPORTED)
         else
             @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(stateReceiver, filter)
-        CompanionConnectionService.currentState?.let { statusText.text = it }
+        ShareConnection.observe(connectionChanged)
     }
 
     override fun onStop() {
+        ShareConnection.stop(connectionChanged)
         unregisterReceiver(stateReceiver)
         super.onStop()
     }
 
-    private fun createContent(): ScrollView {
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(28), dp(24), dp(28))
-            setBackgroundColor(Color.rgb(32, 33, 36))
-        }
-        content.addView(text("Device Widget Companion", 26f, Color.WHITE, true))
-        content.addView(text(
-            "Локальная защищённая связь с Windows, macOS и Linux",
-            14f,
-            Color.rgb(197, 199, 206),
-        ).withTopMargin(6))
+    override fun onDestroy() {
+        closeDialog()
+        super.onDestroy()
+    }
 
-        content.addView(text("Сопряжение", 18f, Color.WHITE, true).withTopMargin(30))
-        content.addView(text(
-            "Откройте «Компаньон» в виджете на компьютере. Ссылка придёт автоматически. Если этого не произошло, вставьте её сюда.",
-            13f,
-            Color.rgb(197, 199, 206),
-        ).withTopMargin(6))
-        pairingInput = EditText(this).apply {
-            hint = "awidget://pair?host=…"
-            setHintTextColor(Color.rgb(120, 124, 134))
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(43, 45, 49))
-            isSaveEnabled = false
-            minLines = 2
-            maxLines = 4
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        content.addView(pairingInput.withTopMargin(12))
+    private fun render() {
+        val phase = if (localError != null) ConnectionPhase.FAILED else CompanionConnectionService.phase
+        screen.render(
+            phase, ShareConnection.peer?.computer, store.hasPairing,
+            localError ?: CompanionConnectionService.currentState, hasNotificationAccess(),
+        )
+    }
 
-        content.addView(button("Подключить по ссылке") { connect(pairingInput.text.toString()) }.withTopMargin(12))
-        if (store.loadAuthenticated() != null)
-            content.addView(button("Восстановить связь") { reconnect() }.withTopMargin(8))
+    private fun closeDialog() {
+        dialog?.dismiss()
+        dialog = null
+    }
 
-        statusText = text("Ожидаю ссылку сопряжения", 14f, Color.rgb(179, 167, 255))
-        statusText.accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
-        content.addView(statusText.withTopMargin(12))
-
-        content.addView(text("Уведомления", 18f, Color.WHITE, true).withTopMargin(30))
-        notificationAccessText = text("Проверяю доступ…", 13f, Color.rgb(197, 199, 206))
-        content.addView(notificationAccessText.withTopMargin(7))
-        content.addView(button("Открыть доступ к уведомлениям") {
-                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        }.withTopMargin(10))
-
-        content.addView(button("Лицензии и сторонние компоненты") {
-            showOpenSourceLicenses()
-        }.withTopMargin(10))
-
-        content.addView(text(
-            "Приложение не запрашивает READ_SMS, журнал звонков или контакты. На компьютер передаются только уведомления, доступ к которым вы явно разрешили.",
-            12f,
-            Color.rgb(150, 154, 164),
-        ).withTopMargin(28))
-        content.addView(text(
-            "Версия ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-            11f,
-            Color.rgb(120, 124, 134),
-        ).withTopMargin(18))
-
-        return ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(Color.rgb(32, 33, 36))
-            addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    private fun show(content: View, secure: Boolean = false) {
+        closeDialog()
+        dialog = modal(content, secure).apply {
+            setOnDismissListener { if (dialog === it) dialog = null }
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun configureSafeAreas(root: ScrollView) {
-        if (Build.VERSION.SDK_INT < 30) {
-            root.fitsSystemWindows = true
-            return
-        }
-        window.setDecorFitsSystemWindows(false)
-        root.setOnApplyWindowInsetsListener { view, insets ->
-            val safe = insets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
-            )
-            val gestures = insets.getInsets(WindowInsets.Type.systemGestures())
-            val keyboard = insets.getInsets(WindowInsets.Type.ime())
-            view.setPadding(
-                maxOf(safe.left, gestures.left),
-                safe.top,
-                maxOf(safe.right, gestures.right),
-                maxOf(safe.bottom, keyboard.bottom),
-            )
-            insets
-        }
-        root.requestApplyInsets()
-    }
+    private fun settings() = show(dialogs.options(
+        "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", store.hasPairing,
+        ShareConnection.peer?.fingerprint, getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+        ::closeDialog, ::pairManually, ::notificationSettings, ::showOpenSourceLicenses,
+    ))
+
+    private fun pairManually() = show(dialogs.pairing(::closeDialog, ::connect), secure = true)
 
     private fun reconnect() {
+        if (ShareConnection.peer != null) return
+        localError = null
         runCatching { CompanionConnectionService.startSaved(this) }
-            .onFailure { statusText.text = "Не удалось запустить службу. Откройте компаньон ещё раз." }
+            .onFailure { errorMessage("Не удалось запустить службу. Откройте компаньон ещё раз.") }
     }
 
     private fun connect(value: String) {
+        closeDialog()
+        localError = null
         runCatching {
             PairingConfig.parse(value)
-            statusText.text = "Подключаюсь к компьютеру…"
             CompanionConnectionService.startPairing(this, value)
-            pairingInput.text.clear()
-        }.onFailure { statusText.text = it.message ?: "Не удалось открыть ссылку" }
+            requestNotificationPermission()
+        }.onFailure { errorMessage("Не удалось подключиться. Проверьте ссылку из виджета.") }
+    }
+
+    private fun errorMessage(message: String) {
+        if (ShareConnection.peer != null) toast(message)
+        localError = message
+        render()
     }
 
     private fun handlePairingIntent(intent: Intent?): Boolean {
@@ -197,87 +143,103 @@ class MainActivity : Activity() {
         if (pairingUri.isBlank()) return false
         intent?.data = null
         val config = runCatching { PairingConfig.parse(pairingUri) }.getOrElse {
-            statusText.text = it.message ?: "Не удалось открыть ссылку"
+            errorMessage(it.message ?: "Не удалось открыть ссылку")
             return true
         }
-
-        // An ordinary VIEW intent can come from any browser or app. Only the protected
-        // alias used by the desktop may automatically start a loopback pairing.
+        // Only the protected alias may start loopback pairing without an explicit confirmation.
         if (intent?.component?.className == "$packageName.AdbPairingActivity" && config.host == "127.0.0.1") {
-            pairingConfirmation?.dismiss()
             connect(pairingUri)
             return true
         }
-        if (pairingConfirmation != null) return true
-        val code = config.pairingCode.orEmpty().chunked(3).joinToString(" ")
-        pairingConfirmation = AlertDialog.Builder(this)
-            .setTitle("Подключить компьютер?")
-            .setMessage(
-                "Сверьте код $code с кодом в виджете на компьютере.\n\n" +
-                    "Адрес ${config.host}:${config.port}\n\n" +
-                    "После подключения компьютер сможет получать уведомления, если вы разрешили к ним доступ. " +
-                    "Если вы не начинали сопряжение, нажмите «Отмена».",
-            )
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Код совпадает") { _, _ ->
-                connect(pairingUri)
-                requestNotificationPermission()
-            }
-            .setOnDismissListener { pairingConfirmation = null }
-            .show()
+        show(dialogs.confirm(config, ::closeDialog) { connect(pairingUri) }, secure = true)
         return true
     }
 
+    @Suppress("DEPRECATION")
+    private fun pickFiles() {
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        runCatching { startActivityForResult(picker, PICK_FILES) }
+            .onFailure { toast("Не удалось открыть выбор файлов.") }
+    }
+
+    @Deprecated("Platform activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_FILES || resultCode != RESULT_OK || data == null) return
+        runCatching {
+            val clip = data.clipData
+            val count = clip?.itemCount ?: 1
+            if (count !in 1..SharePayload.MAX_FILES) {
+                toast("Выберите от 1 до ${SharePayload.MAX_FILES} файлов.")
+                return
+            }
+            val files = ArrayList<Uri>()
+            for (index in 0 until count) {
+                val uri = requireNotNull(if (clip != null) clip.getItemAt(index).uri else data.data)
+                require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+                files.add(uri)
+            }
+            // Only the selected URI grants are forwarded. Never persist them or forward nested intents.
+            val share = Intent(this, ShareActivity::class.java).apply {
+                action = Intent.ACTION_SEND_MULTIPLE
+                type = "*/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, files)
+                clipData = ClipData.newRawUri("Файлы", files.first()).apply {
+                    files.drop(1).forEach { addItem(ClipData.Item(it)) }
+                }
+            }
+            startActivity(share)
+        }.onFailure { toast("Не удалось прочитать выбранные файлы.") }
+    }
+
+    private fun notificationSettings() {
+        closeDialog()
+        openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+    }
+
     private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
     }
 
     private fun hasNotificationAccess(): Boolean {
-        val component = ComponentName(
-            this,
-            dev.androidwidget.companion.notifications.NotificationRelayService::class.java,
-        )
+        val component = ComponentName(this, NotificationRelayService::class.java)
         if (Build.VERSION.SDK_INT >= 27)
-            return getSystemService(NotificationManager::class.java)
-                .isNotificationListenerAccessGranted(component)
+            return getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
         val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
     }
 
+    private fun openSettings(intent: Intent) {
+        runCatching { startActivity(intent) }.onFailure { toast("Не удалось открыть настройки Android.") }
+    }
+
     private fun showOpenSourceLicenses() {
-        val notice = resources.openRawResource(R.raw.third_party_notices)
-            .bufferedReader(Charsets.UTF_8)
-            .use { it.readText() }
-        AlertDialog.Builder(this)
-            .setTitle("Лицензии")
-            .setMessage(notice)
-            .setPositiveButton("Готово", null)
-            .show()
+        val entries = listOf(
+            "Лицензия проекта" to R.raw.project_license,
+            "Сторонние компоненты" to R.raw.third_party_notices,
+            "Исходный код" to R.raw.source_offer,
+            "Apache 2.0" to R.raw.apache_2_0,
+            "LGPL 2.1" to R.raw.lgpl_2_1,
+            "MIT" to R.raw.mit_components,
+            "SDL · zlib" to R.raw.sdl_zlib,
+            "dav1d · BSD" to R.raw.dav1d_bsd_2_clause,
+        )
+        show(dialogs.licenses(entries.map { it.first }, ::closeDialog) { index ->
+            val (title, resource) = entries[index]
+            val content = resources.openRawResource(resource).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            show(dialogs.document(title, content, ::showOpenSourceLicenses))
+        })
     }
 
-    private fun text(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-    }
+    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
 
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        minHeight = dp(48)
-        setPadding(dp(14), dp(10), dp(14), dp(10))
-        setOnClickListener { action() }
+    private companion object {
+        const val PICK_FILES = 101
     }
-
-    private fun <T : android.view.View> T.withTopMargin(value: Int): T = apply {
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).also { it.topMargin = dp(value) }
-    }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

@@ -17,6 +17,10 @@ internal static class DesktopScenarios
             await ReattachAsync(temp.FullName);
             await DiagnosticsAsync(temp.FullName);
             await ImportAsync(temp.FullName);
+            await ImportScreenshotsAsync(temp.FullName);
+            BatteryAlerts();
+            await DirectInputStatusAsync();
+            ShortcutSettings(temp.FullName);
             await SaveAsync(temp.FullName);
             await WirelessAsync();
             Navigation();
@@ -142,6 +146,162 @@ internal static class DesktopScenarios
         Check(client.Attempts.Count == 16 && client.Attempts[0] == client.Attempts[^1],
             "first failed photo was not retried exactly once");
         Check(client.Attempts.All(p => monitor.GetStatus(Phone.Key, p) == "Сохранено"), "saved status missing");
+    }
+
+    private static async Task DirectInputStatusAsync()
+    {
+        var dump = "level: 66\nstatus: 2\n";
+        var adb = new PortableAdbService((args, _) =>
+        {
+            Check(args is ["-s", "serial-a", "shell", var query] && query.StartsWith("dumpsys battery"),
+                "input status should only read system state");
+            return Task.FromResult(Success with { Output = dump });
+        }, TimeProvider.System);
+        async Task<bool> Allowed()
+        {
+            var status = await adb.ReadStatusAsync(Phone, null, default, requireUnlockedEvidence: true);
+            return !status.Locked && !status.StatusUnavailable && status.ScreenOn;
+        }
+        Check(!await Allowed(), "battery alone allowed direct input");
+        dump += "mInteractive=true\n";
+        Check(!await Allowed(), "active display without a lock status allowed input");
+        dump += "mKeyguardShowing=false\n";
+        Check(await Allowed(), "unlocked status missing");
+        dump += "mInputRestricted=true\n";
+        Check(!await Allowed(), "contradictory status allowed input");
+        dump = "mInteractive=false\nshowing=false\n";
+        Check(!await Allowed(), "sleeping display allowed input");
+    }
+
+    private static void ShortcutSettings(string root)
+    {
+        var folder = Path.Combine(root, "shortcut-settings");
+        var store = new DesktopSettingsStore(folder);
+        Check(!store.Current.EnableHotkeys && !store.Current.ImportScreenshots && !store.Current.BatteryAlerts,
+            "optional actions must start disabled");
+        var second = Phone with { Serial = "serial-b", DeviceKey = "other" };
+        Check(ShortcutBinding.SelectPhone([Phone, second], null) is null &&
+            ShortcutBinding.SelectPhone([Phone, second], second.Key) == second &&
+            ShortcutBinding.SelectPhone([Phone], second.Key) is null &&
+            ShortcutBinding.SelectPhone([Phone, second with { AdbState = "unauthorized" }], null) == Phone,
+            "ambiguous or missing shortcut target");
+        store.Update(settings => settings with
+        {
+            ActionOrder = ["files", "gone", "files", "capture"],
+            HiddenActions = ["screen", "record"],
+            Hotkeys = new() { ["show"] = "Ctrl+Shift+P", ["capture"] = "Ctrl+Shift+P", ["files"] = "", ["send"] = "Z" },
+            HotkeyDevice = second.Key,
+            IncomingFilesFolder = folder,
+            FavoriteFolders = new() { [Phone.Key] = ["/sdcard/Download"] }
+        });
+        var restored = new DesktopSettingsStore(folder).Current;
+        var bindings = ShortcutBinding.Resolve(restored);
+        Check(bindings.Length == 3 && bindings[0] is { Id: "show", Label: "Ctrl+Shift+P" } &&
+            restored.HotkeyDevice == second.Key, "duplicate, invalid or disabled shortcut restored");
+        var visible = DrawerAction.Visible(restored);
+        Check(visible[0] == "files" && visible[1] == "capture" && visible.Length == DrawerAction.Defaults.Length - 2 &&
+            !visible.Contains("record") && DrawerAction.Visible(restored, recording: true).Contains("record"),
+            "drawer order, visibility or stop-recording action lost");
+        Check(restored.IncomingFilesFolder == folder, "incoming folder lost on restart");
+        Check(restored.FavoriteFolders?.GetValueOrDefault(Phone.Key) is ["/sdcard/Download"] &&
+            !restored.FavoriteFolders.ContainsKey(second.Key), "favorites leaked between phones");
+    }
+
+    private static void BatteryAlerts()
+    {
+        var clock = new FastClock();
+        var battery = new DesktopBatteryAlerts(clock);
+        var settings = DesktopSettings.Default with { BatteryAlerts = true };
+        var locked = Phone with { Locked = true, ScreenOn = false };
+        bool Fires(int? level, bool? charging = null) =>
+            battery.Observe(locked with { BatteryPercent = level, IsCharging = charging }, settings) is not null;
+
+        Check(!Fires(79, true) && Fires(80, false), "charge limit stopped before high alert");
+        Check(!Fires(80, true) && !Fires(79, true) && !Fires(80, true), "high threshold repeated");
+        Check(!Fires(77) && !Fires(null) && Fires(82), "high crossing lost after hysteresis");
+        Check(Fires(15, false) && !Fires(16) && !Fires(14), "low threshold repeated");
+        Check(!Fires(18) && !Fires(14, true), "low alert while charging");
+        Check(battery.Observe(locked with { DeviceKey = "other", BatteryPercent = 80 }, settings) is null,
+            "a second phone reused the first phone's battery state");
+        battery.Clear();
+        Check(!Fires(14), "enabling alerts posted an old low level");
+        clock.Advance(TimeSpan.FromMinutes(31));
+        battery.ForgetInactive();
+        Check(!Fires(85), "stale status produced a crossing on reconnection");
+    }
+
+    private static async Task ImportScreenshotsAsync(string folder)
+    {
+        const string pictures = DesktopPhotoMonitor.PicturesScreenshots;
+        const string dcim = DesktopPhotoMonitor.DcimScreenshots;
+        const string old = pictures + "/Earlier.png";
+        const string fresh = dcim + "/Тест с телефона.png";
+        var parsed = PortableAdbService.ParseMediaSnapshots([pictures, dcim],
+            $"{old}\0{pictures}/bad\nname.jpg\0{pictures}/../wrong.jpg\0ok\0{fresh}\0ok", default);
+        Check(parsed[0].Paths?.SetEquals([old]) == true && parsed[1].Paths is null,
+            "a malformed path or unterminated marker was accepted");
+
+        var clock = new FastClock();
+        var listing = $"{old}\0ok\0missing\0";
+        var attempts = 0;
+        var scans = 0;
+        var adb = new PortableAdbService((args, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (args is ["-s", _, "shell", var query] && query.Contains(pictures) && query.Contains(dcim) &&
+                !query.Contains(DesktopPhotoMonitor.Camera))
+            {
+                scans++;
+                return Task.FromResult(Success with { Output = listing });
+            }
+            if (args is ["-s", _, "pull", fresh, var stagingPath])
+            {
+                attempts++;
+                if (attempts == 1) File.WriteAllText(stagingPath, "incomplete PNG");
+                else File.WriteAllBytes(stagingPath, Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+                return Task.FromResult(Success);
+            }
+            throw new InvalidOperationException("unexpected photo command");
+        }, clock);
+        var monitor = new DesktopPhotoMonitor(adb, clock);
+        var events = new List<DesktopPhotoEvent>();
+        monitor.PhotoDetected += (_, e) => events.Add(e);
+        var settings = DesktopSettings.Default with
+        {
+            ImportScreenshots = true,
+            NotifyNewPhotos = false,
+            AutoImportPhotos = false,
+            ScreenshotFolder = folder
+        };
+        var phone = Phone with { Locked = true, ScreenOn = false };
+        Task Scan() => monitor.CheckAsync(phone, settings, default);
+
+        var existing = Path.Combine(folder, Path.GetFileName(fresh));
+        await File.WriteAllTextAsync(existing, "keep");
+        await Scan();
+        Check(scans == 1 && attempts == 0 && events.Count == 0, "old screenshots imported");
+        listing = $"{old}\0ok\0{fresh}\0ok\0";
+        await Scan();
+        await Scan();
+        Check(scans == 3 && attempts == 1 && events is [{ IsScreenshot: true, IsError: true }],
+            "initially missing folder, incomplete PNG or retry delay mishandled");
+        monitor.RetainDevices([]);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        phone = phone with { TransportId = "new" };
+        await Scan();
+        await Scan();
+        Check(attempts == 2 && events.Count == 2 && events[1] is { IsScreenshot: true, IsError: false, LocalPath: { } path }
+            && File.Exists(path) && path != existing && File.ReadAllText(existing) == "keep" &&
+            !events[1].Message.Contains(Path.GetFileName(fresh)), "retry, collision, privacy or duplicate guard failed");
+
+        var off = settings with { ImportScreenshots = false };
+        monitor.SettingsChanged(settings, off);
+        await monitor.CheckAsync(phone, off, default);
+        monitor.SettingsChanged(off, settings);
+        listing = $"{old}\0ok\0{fresh}\0{dcim}/while-off.png\0ok\0";
+        await Scan();
+        Check(scans == 6 && attempts == 2 && events.Count == 2, "disabled source did work or replayed old files");
     }
 
     private static async Task SaveAsync(string folder)

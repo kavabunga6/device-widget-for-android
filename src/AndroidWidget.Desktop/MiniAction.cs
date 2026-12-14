@@ -13,6 +13,7 @@ internal sealed record MiniAction(string Id, string Title, string Glyph)
         new("photos", "Последние фото", "M3 4 H21 V20 H3 Z M3 17 L9 11 L14 16 L17 13 L21 17 M17 9 A1 1 0 1 1 15 9 A1 1 0 1 1 17 9"),
         new("events", "События виджета", "M4 17 H20 L18 14 V9 A6 6 0 0 0 6 9 V14 Z M10 20 Q12 23 14 20"),
         new("files", "Файлы телефона", "M3 5 H10 L13 8 H21 V20 H3 Z M3 11 H21"),
+        new("share", "Текст и ссылки", "M4 5 H20 V17 H11 L6 21 V17 H4 Z M8 9 H16 M8 13 H13"),
         new("queue", "Очередь передач", "M3 7 H21 M16 2 L21 7 L16 12 M21 17 H3 M8 12 L3 17 L8 22")
     ];
 

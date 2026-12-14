@@ -150,30 +150,49 @@ internal sealed partial class PortableAdbService
         value.Distinct().Count() > 1;
 
     public async Task<PortableAdbDevice> ReadStatusAsync(PortableAdbDevice device,
-        DeviceStatusMessage? companion, CancellationToken token)
+        DeviceStatusMessage? companion, CancellationToken token, bool requireUnlockedEvidence = false)
     {
         if (!device.Authorized) return device;
-        if (companion is not null)
+        if (companion is not null && !requireUnlockedEvidence)
             return device with
             {
                 BatteryPercent = companion.BatteryPercent,
+                IsCharging = companion.IsCharging,
                 ScreenOn = companion.IsScreenOn,
                 Locked = companion.IsLocked
             };
 
-        const string query = "dumpsys battery | grep 'level:'; " +
+        const string query = "dumpsys battery | grep -E 'level:|status:'; " +
             "dumpsys power | grep -E 'mWakefulness=|Display Power: state=|mInteractive=|mScreenOn='; " +
             "dumpsys window policy | grep -E 'mShowingLockscreen|mKeyguardShowing|isStatusBarKeyguard|keyguardShowing|mInputRestricted|showing='; true";
         var result = await RunDeviceAsync(device.Serial, ["shell", query], token, CommandTimeout);
         if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.Output)) return device with { StatusUnavailable = true };
         var match = Regex.Match(result.Output, @"(?m)^\s*level:\s*(\d+)");
         int? battery = match.Success && int.TryParse(match.Groups[1].Value, out var value) && value <= 100 ? value : null;
+        // Android BatteryManager status: CHARGING, FULL, DISCHARGING, NOT_CHARGING.
+        bool? charging = Regex.Match(result.Output, @"(?m)^\s*status:\s*(\d+)").Groups[1].Value switch
+        {
+            "2" or "5" => true,
+            "3" or "4" => false,
+            _ => null
+        };
         var off = Regex.IsMatch(result.Output,
             @"mWakefulness=Asleep|Display Power:\s*state=OFF|mInteractive=false|mScreenOn=false", RegexOptions.IgnoreCase);
         var locked = Regex.IsMatch(result.Output,
             @"mShowingLockscreen=true|mKeyguardShowing=true|isStatusBarKeyguard=true|keyguardShowing=true|mInputRestricted=true|\bshowing=true",
             RegexOptions.IgnoreCase);
-        return device with { BatteryPercent = battery, ScreenOn = !off, Locked = locked };
+        // A missing "locked" flag is not an affirmative answer. Refuse direct input on
+        // Android builds where the system status dump cannot establish both conditions.
+        if (requireUnlockedEvidence)
+        {
+            var interactive = Regex.IsMatch(result.Output,
+                @"mWakefulness=Awake\b|Display Power:\s*state=ON\b|mInteractive=true\b|mScreenOn=true\b", RegexOptions.IgnoreCase);
+            var unlocked = Regex.IsMatch(result.Output,
+                @"\b(mShowingLockscreen|mKeyguardShowing|isStatusBarKeyguard|keyguardShowing|mInputRestricted|showing)=false\b",
+                RegexOptions.IgnoreCase);
+            if (!interactive || !unlocked) return device with { StatusUnavailable = true };
+        }
+        return device with { BatteryPercent = battery, IsCharging = charging, ScreenOn = !off, Locked = locked };
     }
 
     private sealed record DeviceInfo(string Manufacturer, string Model, string AndroidVersion, string? Serial, string? TransportId);

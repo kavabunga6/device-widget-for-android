@@ -104,6 +104,22 @@
     <Style Selector="Button.bubbleMessage">
       <Setter Property="Cursor" Value="Hand" />
     </Style>
+    <Style Selector="Button.bubbleMessage:pointerover /template/ ContentPresenter, Button.bubbleMessage:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <!-- Keep the close button in layout. Hover and keyboard focus must never resize a notification. -->
+    <Style Selector="Button.bubbleDismiss">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.bubble:pointerover Button.bubbleDismiss, Border.bubble:focus-within Button.bubbleDismiss">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.bubbleDismiss:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+    </Style>
     <Style Selector="TextBlock.bubbleText">
       <Setter Property="Foreground" Value="{DynamicResource Primary}" />
     </Style>

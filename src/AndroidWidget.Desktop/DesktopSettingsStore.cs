@@ -21,7 +21,18 @@ internal sealed record DesktopSettings(
     WirelessTarget[]? KnownWireless = null,
     Dictionary<string, bool>? PreferWifi = null,
     string[]? MiniActions = null,
-    string? LastDeviceName = null)
+    string? LastDeviceName = null,
+    Dictionary<string, string[]>? FavoriteFolders = null,
+    bool ImportScreenshots = false,
+    bool BatteryAlerts = false,
+    int LowBatteryPercent = 15,
+    int HighBatteryPercent = 80,
+    string[]? ActionOrder = null,
+    string[]? HiddenActions = null,
+    bool EnableHotkeys = false,
+    Dictionary<string, string>? Hotkeys = null,
+    string? HotkeyDevice = null,
+    string? IncomingFilesFolder = null)
 {
     public static DesktopSettings Default => new(
         "Dark",
@@ -168,6 +179,10 @@ internal sealed class DesktopSettingsStore
                 ShowScreenRecordingGuide = !document.RootElement.TryGetProperty(nameof(DesktopSettings.ShowScreenRecordingGuide), out _) ||
                     settings.ShowScreenRecordingGuide,
                 NotificationDurationSeconds = Math.Clamp(settings.NotificationDurationSeconds, 1, 120),
+                LowBatteryPercent = settings.LowBatteryPercent is >= 5 and <= 45 && settings.LowBatteryPercent % 5 == 0
+                    ? settings.LowBatteryPercent : 15,
+                HighBatteryPercent = settings.HighBatteryPercent is >= 50 and <= 100 && settings.HighBatteryPercent % 5 == 0
+                    ? settings.HighBatteryPercent : 80,
                 KnownWireless = (settings.KnownWireless ?? []).Where(target => target is { Endpoint: not null } &&
                     (PortableAdbService.IsValidEndpoint(target.Endpoint) || (target.Endpoint == "" && !string.IsNullOrEmpty(target.Service))))
                     .Take(10).ToArray()

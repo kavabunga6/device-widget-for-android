@@ -7,7 +7,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
-using SkiaSharp;
 
 namespace AndroidWidget.Desktop;
 
@@ -141,7 +140,7 @@ internal sealed class RecentPhotosWindow : Window
                         Math.Min(12 * 1024 * 1024, (int)budget), token);
                     budget -= data.Length;
                     token.ThrowIfCancellationRequested();
-                    var bitmap = await Task.Run(() => Decode(data, thumbnail: true), token);
+                    var bitmap = await Task.Run(() => LocalMedia.DecodeImage(data, thumbnail: true), token);
                     if (token.IsCancellationRequested) { bitmap.Dispose(); return; }
                     tile.Image.Source = bitmap;
                     tile.Placeholder.IsVisible = false;
@@ -160,21 +159,6 @@ internal sealed class RecentPhotosWindow : Window
         finally { if (ReferenceEquals(_loading, session)) _loading = null; }
     }
 
-    private static Bitmap Decode(byte[] data, bool thumbnail)
-    {
-        using var stream = new MemoryStream(data, writable: false);
-        using var codec = SKCodec.Create(stream);
-        if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 ||
-            codec.Info.Width > 16384 || codec.Info.Height > 16384 ||
-            (long)codec.Info.Width * codec.Info.Height > 50_000_000)
-            throw new InvalidDataException("Снимок не удалось открыть. Скачайте оригинал.");
-        using var media = new MemoryStream(data, writable: false);
-        if (!thumbnail) return new Bitmap(media);
-        return codec.Info.Width >= codec.Info.Height
-            ? Bitmap.DecodeToWidth(media, Math.Min(codec.Info.Width, 320))
-            : Bitmap.DecodeToHeight(media, Math.Min(codec.Info.Height, 320));
-    }
-
     private async Task UseSelectionAsync(bool copy)
     {
         var selected = _tiles.Where(t => t.Select.IsChecked == true).ToArray();
@@ -189,7 +173,7 @@ internal sealed class RecentPhotosWindow : Window
                 var clipboard = GetTopLevel(this)?.Clipboard ?? throw new InvalidOperationException("Буфер обмена недоступен.");
                 _status.Text = "Копирую снимок…";
                 var data = await _runtime.Adb.ReadPhotoAsync(Serial, selected[0].File.Path, 32 * 1024 * 1024, token);
-                using var bitmap = await Task.Run(() => Decode(data, thumbnail: false), token);
+                using var bitmap = await Task.Run(() => LocalMedia.DecodeImage(data, thumbnail: false), token);
                 token.ThrowIfCancellationRequested();
                 await clipboard.SetBitmapAsync(bitmap);
                 await clipboard.FlushAsync();

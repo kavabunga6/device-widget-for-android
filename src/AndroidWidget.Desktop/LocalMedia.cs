@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using Avalonia.Media.Imaging;
+using SkiaSharp;
 
 namespace AndroidWidget.Desktop;
 
@@ -54,6 +56,21 @@ internal static class LocalMedia
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { Trace.WriteLine($"Temporary media cleanup: {ex.GetType().Name}"); }
         }
+    }
+
+    internal static Bitmap DecodeImage(byte[] data, bool thumbnail)
+    {
+        using var stream = new MemoryStream(data, writable: false);
+        using var codec = SKCodec.Create(stream);
+        if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 ||
+            codec.Info.Width > 16384 || codec.Info.Height > 16384 ||
+            (long)codec.Info.Width * codec.Info.Height > 50_000_000)
+            throw new InvalidDataException("Снимок не удалось открыть. Скачайте оригинал.");
+        using var media = new MemoryStream(data, writable: false);
+        if (!thumbnail) return new Bitmap(media);
+        return codec.Info.Width >= codec.Info.Height
+            ? Bitmap.DecodeToWidth(media, Math.Min(codec.Info.Width, 320))
+            : Bitmap.DecodeToHeight(media, Math.Min(codec.Info.Height, 320));
     }
 
     internal static bool IsCompletePng(ReadOnlySpan<byte> data) =>

@@ -212,7 +212,7 @@ internal sealed partial class NotificationHistoryWindow : Window
             DeviceFilter.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.Key == key));
             if (firstLoad)
             {
-                KindFilter.ItemsSource = new[] { "Все события", "Ошибки", "Передачи", "Приложения", "Фото", "Снимки", "Записи" };
+                KindFilter.ItemsSource = new[] { "Все события", "Ошибки", "Передачи", "Приложения", "Фото", "Снимки", "Записи", "Заряд" };
                 KindFilter.SelectedIndex = 0;
             }
         }

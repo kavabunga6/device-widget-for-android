@@ -30,7 +30,27 @@ try
         "creating a code for another phone revoked the first code");
     await RunTlsClientAsync(port, first, "smoke-device-0001", "first");
     Ensure(!host.IsPairingActive("adb-serial-first", first.Code), "pairing code is still usable");
+    var folder = Path.Combine(dataDirectory, "incoming");
+    Directory.CreateDirectory(folder);
+    await File.WriteAllTextAsync(Path.Combine(folder, "_photo.txt"), "keep");
+    var receipts = new ConcurrentQueue<Task<CompanionShareResult>>();
+    host.ShareRequested += (_, request) =>
+    {
+        if (request.Text is not null)
+            receipts.Enqueue(ExchangeTextAsync(host, request));
+        else if (request.Files[0].Name == "refused.txt")
+            _ = request.RejectAsync();
+        else
+            receipts.Enqueue(request.AcceptAsync(folder));
+    };
     await RunTlsClientAsync(port, second, "smoke-device-0002", "second");
+    var results = await Task.WhenAll(receipts.ToArray()).WaitAsync(TimeSpan.FromSeconds(5));
+    Ensure(results is [{ Success: true }, { Success: true }, { Success: false }],
+        "text, file or checksum handling failed");
+    Ensure(File.ReadAllText(Path.Combine(folder, "_photo.txt")) == "keep" &&
+        File.ReadAllText(Path.Combine(folder, "_photo (1).txt")) == "Кот" &&
+        new FileInfo(Path.Combine(folder, "_NUL.txt")).Length == 0 &&
+        Directory.GetFiles(folder).Length == 3, "share left a temporary file or replaced existing data");
     await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
     Ensure(host.Devices.All(d => !d.IsConnected && d.Status is null && d.LatestNotification is null),
         "disconnected sessions retained live data");
@@ -47,12 +67,26 @@ try
         "first device was not bound to its ADB serial");
     Ensure(devices["smoke-device-0002"].ClientTag == "adb-serial-second",
         "second device was not bound to its ADB serial");
+    Ensure(!devices["smoke-device-0001"].SupportsSharing && devices["smoke-device-0002"].SupportsSharing,
+        "sharing capability was not negotiated separately");
     Ensure(notificationCount == 2, "notification events were not delivered independently");
     Console.WriteLine("Companion host smoke (two independent devices): PASS");
 }
 finally
 {
     Directory.Delete(dataDirectory, recursive: true);
+}
+
+static async Task<CompanionShareResult> ExchangeTextAsync(CompanionHostService host, CompanionShareRequest request)
+{
+    Ensure(request.Text == "Привет!\nС телефона 📱" && request.ClientTag == "adb-serial-second",
+        "incorrect content or sender");
+    var destination = host.Devices.Single(d => d.Identity == request.Identity);
+    var stale = destination with { Identity = destination.Identity with { } };
+    Ensure(!(await host.SendTextAsync(stale, "stale")).Success, "stale session allowed text delivery");
+    var result = await host.SendTextAsync(destination, "Ответ с ПК\nhttps://example.org/");
+    Ensure(result.Success, "text was not acknowledged");
+    return await request.AcceptAsync(null);
 }
 
 static async Task RunTlsClientAsync(int port, PairingSession pairing, string installationId, string label)

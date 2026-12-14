@@ -7,7 +7,7 @@ using Avalonia.Platform;
 
 namespace AndroidWidget.Desktop;
 
-internal sealed class RemoteFilesWindow : Window
+internal sealed partial class RemoteFilesWindow : Window
 {
     private static readonly HashSet<string> PreviewExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -30,7 +30,8 @@ internal sealed class RemoteFilesWindow : Window
     private readonly TextBlock _status = new();
     private bool _busy;
 
-    public RemoteFilesWindow(PortableAdbService adb, string serial, string initialPath = "/sdcard")
+    public RemoteFilesWindow(PortableAdbService adb, string serial, string initialPath = "/sdcard",
+        DesktopSettingsStore? settings = null, string? deviceKey = null)
     {
         _adb = adb;
         _serial = serial;
@@ -68,13 +69,21 @@ internal sealed class RemoteFilesWindow : Window
             toolbar.Children.Add(button);
         }
         root.Children.Add(toolbar);
-        _pathText[Grid.RowProperty] = 2;
-        _pathText.Margin = new Thickness(0, 0, 0, 10);
         _pathText.TextTrimming = TextTrimming.CharacterEllipsis;
-        root.Children.Add(_pathText);
+        _pathText.VerticalAlignment = VerticalAlignment.Center;
+        var pathBar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+            ColumnSpacing = 6,
+            Margin = new Thickness(0, 0, 0, 10),
+            [Grid.RowProperty] = 2,
+            Children = { _pathText }
+        };
+        root.Children.Add(pathBar);
         KeyDown += async (_, e) =>
         {
-            if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Up)
+            if (HandleFavoriteKey(e)) e.Handled = true;
+            else if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Up)
             {
                 e.Handled = true;
                 await (e.Key == Key.Left ? GoBackAsync() : GoUpAsync());
@@ -114,6 +123,8 @@ internal sealed class RemoteFilesWindow : Window
         _download.Margin = new Thickness(8, 0, 0, 0);
         footer.Children.Add(_download);
         root.Children.Add(footer);
+        if (settings is not null && !string.IsNullOrWhiteSpace(deviceKey))
+            InitializeFavorites(settings, deviceKey, pathBar, root);
         Content = root;
         _entries.SelectionChanged += (_, _) => UpdateActions();
         UpdateActions();
@@ -136,6 +147,8 @@ internal sealed class RemoteFilesWindow : Window
     {
         var entry = _entries.SelectedItem as PortableRemoteEntry;
         var ready = !_busy && _navigation is null;
+        UpdateFavoriteActions(ready);
+        ready &= !_favoritesPanel.IsVisible;
         _entries.IsEnabled = ready;
         _back.IsEnabled = !_busy && _location.BackPath is not null;
         _up.IsEnabled = !_busy && _location.Path != "/sdcard";
@@ -159,6 +172,7 @@ internal sealed class RemoteFilesWindow : Window
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _navigation = request;
         var generation = _location.Begin();
+        var fromFavorites = _favoritesPanel.IsVisible;
         var selected = (_entries.SelectedItem as PortableRemoteEntry)?.Path;
         SetStatus("Загрузка…");
         UpdateActions();
@@ -172,16 +186,33 @@ internal sealed class RemoteFilesWindow : Window
             _entries.ItemsSource = entries;
             _entries.SelectedItem = entries.FirstOrDefault(e => e.Path == restore);
             if (_entries.SelectedItem is { } item) _entries.ScrollIntoView(item);
+            if (_favoritesPanel.IsVisible) ShowFavorites(false);
             SetStatus(entries.Count == 0 ? "Папка пуста" : $"Элементов · {entries.Count}");
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception ex) { if (!request.IsCancellationRequested) SetStatus(ex.Message); }
+        catch (Exception ex)
+        {
+            if (!request.IsCancellationRequested)
+            {
+                var message = ex.Message.Contains("Permission denied", StringComparison.OrdinalIgnoreCase)
+                    ? "Нет доступа к папке. Проверьте разрешения и разблокируйте телефон."
+                    : ex.Message.Contains("No such file or directory", StringComparison.OrdinalIgnoreCase)
+                        ? "Папка не найдена. Возможно, её удалили или переместили."
+                        : ex.Message;
+                SetStatus(message);
+            }
+        }
         finally
         {
             if (ReferenceEquals(_navigation, request))
             {
                 _navigation = null;
                 UpdateActions();
+                if (fromFavorites && !_lifetime.IsCancellationRequested)
+                {
+                    if (_favoritesPanel.IsVisible) _favoriteFolders.Focus();
+                    else _entries.Focus();
+                }
             }
         }
     }

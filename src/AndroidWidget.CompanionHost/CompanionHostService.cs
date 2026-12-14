@@ -26,7 +26,7 @@ public sealed class CompanionHostService : IAsyncDisposable
     private readonly Lazy<X509Certificate2> _certificate;
     private WebApplication? _application;
     private readonly Dictionary<string, ActivePairing> _activePairings = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, WebSocket> _sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CompanionSession> _sessions = new(StringComparer.Ordinal);
     private readonly object _sessionSync = new();
     private readonly CancellationTokenSource _shutdown = new();
     private int _disposed;
@@ -40,6 +40,21 @@ public sealed class CompanionHostService : IAsyncDisposable
 
     public event EventHandler<CompanionDeviceState>? DeviceChanged;
     public event EventHandler<CompanionNotification>? NotificationReceived;
+    public event EventHandler<CompanionShareRequest>? ShareRequested;
+
+    public Task<CompanionShareResult> SendTextAsync(CompanionDeviceState destination, string text,
+        CancellationToken cancellationToken = default)
+    {
+        CompanionSession? session;
+        lock (_sessionSync)
+        {
+            session = _sessions.GetValueOrDefault(destination.Identity.InstallationId);
+            // Status updates retain the identity object, a new handshake replaces it.
+            if (session is null || !ReferenceEquals(session.Identity, destination.Identity))
+                return Task.FromResult(CompanionShareResult.Failed("Связь с компаньоном изменилась. Проверьте получателя."));
+        }
+        return session.SendTextAsync(text, cancellationToken);
+    }
 
     public IReadOnlyCollection<CompanionDeviceState> Devices
     {
@@ -152,11 +167,13 @@ public sealed class CompanionHostService : IAsyncDisposable
         connection.CancelAfter(TimeSpan.FromSeconds(15));
         var token = connection.Token;
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
-        DeviceIdentity? registered = null;
+        CompanionSession? session = null;
         try
         {
-            var helloJson = await ReceiveTextAsync(socket, token);
-            var hello = helloJson is null ? null : ProtocolJson.Deserialize<ClientHello>(helloJson);
+            var buffer = new byte[MaximumMessageBytes];
+            var helloJson = await ReceiveTextAsync(socket, buffer, token);
+            var hello = helloJson is null ? null : JsonSerializer.Deserialize<ClientHello>(helloJson.Value.Span, ProtocolJson.Options);
+            CryptographicOperations.ZeroMemory(buffer);
             if (hello is null || hello.ProtocolVersion != ProtocolConstants.Version ||
                 !IsValidIdentity(hello.Device) || string.IsNullOrEmpty(hello.Credential))
             {
@@ -183,47 +200,54 @@ public sealed class CompanionHostService : IAsyncDisposable
 
             if (hello.Mode == "pair")
                 issuedToken = await _pairings.PairAsync(identity.InstallationId, consumedPairing?.ClientTag, token);
-            await SendAsync(socket, new ServerHello(ProtocolConstants.Version, true, issuedToken), token);
+            await SendAsync(socket, new ServerHello(ProtocolConstants.Version, true, issuedToken,
+                SupportsSharing: hello.SupportsSharing,
+                ComputerName: hello.SupportsSharing ? Environment.MachineName : null), token);
             var id = identity.InstallationId;
             var clientTag = consumedPairing?.ClientTag ?? _pairings.GetClientTag(id);
-            WebSocket? previous;
+            CompanionSession? previous;
             lock (_sessionSync)
             {
                 if (token.IsCancellationRequested || !_pairings.Validate(id, issuedToken ?? hello.Credential)) return;
                 _sessions.TryGetValue(id, out previous);
-                _sessions[id] = socket;
-                registered = identity;
+                session = new CompanionSession(socket, identity, clientTag, hello.SupportsSharing, token);
+                _sessions[id] = session;
                 _devices.TryRemove(id, out _);
                 UpdateDevice(identity, true, clientTag: clientTag);
             }
-            try { previous?.Abort(); }
+            try { previous?.Socket.Abort(); }
             catch (ObjectDisposedException) { }
 
             while (socket.State == WebSocketState.Open && !token.IsCancellationRequested)
             {
                 connection.CancelAfter(TimeSpan.FromSeconds(90));
-                var message = await ReceiveTextAsync(socket, token);
+                var message = await ReceiveTextAsync(socket, buffer, token, session);
                 if (message is null) break;
                 lock (_sessionSync)
                 {
-                    if (_sessions.GetValueOrDefault(id) != socket) break;
-                    ProcessMessage(identity, clientTag, message);
+                    if (_sessions.GetValueOrDefault(id) != session) break;
+                    ProcessMessage(session, identity, clientTag, message.Value);
                 }
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) { }
         catch (WebSocketException) { }
         catch (JsonException) { }
         finally
         {
-            lock (_sessionSync)
+            if (session is not null)
             {
-                if (registered is not null && _sessions.GetValueOrDefault(registered.InstallationId) == socket)
+                lock (_sessionSync)
                 {
-                    _sessions.Remove(registered.InstallationId);
-                    UpdateDevice(registered, false);
-                    PruneDisconnected();
+                    if (_sessions.GetValueOrDefault(session.Identity.InstallationId) == session)
+                    {
+                        _sessions.Remove(session.Identity.InstallationId);
+                        UpdateDevice(session.Identity, false);
+                        PruneDisconnected();
+                    }
                 }
+                connection.Cancel();
+                await session.DrainAsync();
             }
         }
     }
@@ -237,7 +261,8 @@ public sealed class CompanionHostService : IAsyncDisposable
                 _devices.TryRemove(device.Identity.InstallationId, out _);
     }
 
-    private void ProcessMessage(DeviceIdentity identity, string? clientTag, string json)
+    private void ProcessMessage(CompanionSession session, DeviceIdentity identity, string? clientTag,
+        ReadOnlyMemory<byte> json)
     {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("type", out var typeElement) ||
@@ -246,12 +271,12 @@ public sealed class CompanionHostService : IAsyncDisposable
         switch (typeElement.GetString())
         {
             case "status":
-                var status = ProtocolJson.Deserialize<DeviceStatusMessage>(json);
+                var status = document.RootElement.Deserialize<DeviceStatusMessage>(ProtocolJson.Options);
                 if (status is not null)
                     UpdateDevice(identity, true, status: status, clientTag: clientTag);
                 break;
             case "notification":
-                var notification = ProtocolJson.Deserialize<NotificationMessage>(json);
+                var notification = document.RootElement.Deserialize<NotificationMessage>(ProtocolJson.Options);
                 if (notification is not null)
                 {
                     UpdateDevice(identity, true, notification: notification, clientTag: clientTag);
@@ -262,6 +287,9 @@ public sealed class CompanionHostService : IAsyncDisposable
             case "ping":
                 UpdateDevice(identity, true, clientTag: clientTag);
                 break;
+            case "shareOffer" or "shareChunk" or "shareCancel" or "shareTextResult" when session.SupportsSharing:
+                session.ProcessShare(document.RootElement, this, ShareRequested);
+                break;
         }
     }
 
@@ -271,11 +299,12 @@ public sealed class CompanionHostService : IAsyncDisposable
         var now = DateTimeOffset.UtcNow;
         var state = _devices.AddOrUpdate(identity.InstallationId,
             _ => new CompanionDeviceState(identity, connected, now, status, notification,
-                clientTag, status is null ? null : now),
+                clientTag, status is null ? null : now, _sessions.GetValueOrDefault(identity.InstallationId)?.SupportsSharing == true),
             (_, current) => current with
             {
                 Identity = identity,
                 IsConnected = connected,
+                SupportsSharing = connected && current.SupportsSharing,
                 LastSeen = now,
                 StatusUpdatedAt = !connected ? null : status is null ? current.StatusUpdatedAt : now,
                 Status = connected ? status ?? current.Status : null,
@@ -309,29 +338,32 @@ public sealed class CompanionHostService : IAsyncDisposable
     private static bool IsValidIdentity(DeviceIdentity identity) =>
         identity?.InstallationId?.Length is >= 16 and <= 128 &&
         identity.InstallationId.All(character => char.IsLetterOrDigit(character) || character is '-' or '_') &&
-        identity.DisplayName?.Length is > 0 and <= 128;
+        identity.DisplayName?.Length is > 0 and <= 128 && !identity.DisplayName.Any(char.IsControl);
 
-    private static async Task<string?> ReceiveTextAsync(WebSocket socket, CancellationToken cancellationToken)
+    // One bounded receive buffer per connection. Share chunks are decoded directly from UTF-8
+    // while this buffer is valid, never converting a file to a large UTF-16 string.
+    private static async Task<ReadOnlyMemory<byte>?> ReceiveTextAsync(WebSocket socket, Memory<byte> buffer,
+        CancellationToken cancellationToken, CompanionSession? session = null)
     {
-        var buffer = new byte[4096];
-        using var stream = new MemoryStream();
+        var length = 0;
         while (true)
         {
-            var result = await socket.ReceiveAsync(buffer, cancellationToken);
+            if (length == buffer.Length) throw new WebSocketException("Protocol message is too large.");
+            var result = await socket.ReceiveAsync(buffer[length..], cancellationToken);
             if (result.MessageType == WebSocketMessageType.Close)
             {
                 if (socket.State == WebSocketState.CloseReceived)
-                    await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Connection closed.",
+                {
+                    if (session is not null) await session.CloseOutputAsync();
+                    else await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Connection closed.",
                         cancellationToken);
+                }
                 return null;
             }
             if (result.MessageType != WebSocketMessageType.Text)
                 throw new WebSocketException("Only text protocol frames are supported.");
-            stream.Write(buffer, 0, result.Count);
-            if (stream.Length > MaximumMessageBytes)
-                throw new WebSocketException("Protocol message is too large.");
-            if (result.EndOfMessage)
-                return Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));
+            length += result.Count;
+            if (result.EndOfMessage) return buffer[..length];
         }
     }
 

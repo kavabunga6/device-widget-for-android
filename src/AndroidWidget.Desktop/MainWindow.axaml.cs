@@ -8,7 +8,6 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -38,6 +37,7 @@ public sealed partial class MainWindow : Window
     private TransferQueueWindow? _transfersWindow;
     private RemoteFilesWindow? _fileWindow;
     private RecentPhotosWindow? _photosWindow;
+    private ExchangeWindow? _exchangeWindow;
     private readonly List<NotificationBubble> _notificationBubbles = [];
     private readonly Dictionary<Guid, CancellationTokenSource> _notificationTimers = [];
     private bool _recordingUiActive;
@@ -45,6 +45,8 @@ public sealed partial class MainWindow : Window
     private bool _drawerOnLeft;
     private bool _miniMode;
     private string? _miniConfiguration;
+    private readonly Dictionary<string, Button> _tiles;
+    private string? _actionConfiguration;
     private bool _showLockOverlay;
     private bool _miniPointerDown;
     private bool _miniPointerDragged;
@@ -69,6 +71,7 @@ public sealed partial class MainWindow : Window
         _deviceKey = device.Key;
         _activeDevice = device;
         InitializeComponent();
+        _tiles = ActionTiles.Children.OfType<Button>().ToDictionary(tile => (string)tile.Tag!, StringComparer.Ordinal);
         ActionDrawerPopup.PlacementTarget = PhoneShell;
         NotificationPopup.PlacementTarget = PhoneShell;
         PhoneShell.AddHandler(ContextRequestedEvent, PhoneShell_ContextRequested,
@@ -99,6 +102,8 @@ public sealed partial class MainWindow : Window
             _adbOperation = null;
             _notificationBubbles.Clear();
             _bubbleViews.Clear();
+            foreach (var image in _bubbleImages.Values) image.Dispose();
+            _bubbleImages.Clear();
             ExternalBubblePanel.Children.Clear();
             _settings.Changed -= Settings_Changed;
             _runtime.NotificationReceived -= HandleNotification;
@@ -146,6 +151,7 @@ public sealed partial class MainWindow : Window
         _adbOperation?.Cancel();
         _fileWindow?.Close();
         _photosWindow?.Close();
+        _exchangeWindow?.Close();
         _transfersWindow?.CloseDestination();
     }
 
@@ -203,7 +209,8 @@ public sealed partial class MainWindow : Window
     {
         if (device is null)
         {
-            StateOverlayText.IsVisible = false;
+            AndroidGlyph.IsVisible = true;
+            LockedGlyph.IsVisible = AsleepGlyph.IsVisible = false;
             _showLockOverlay = false;
             UpdateLockOverlays();
             DeviceIconBorder.Classes.Set("idle", true);
@@ -215,26 +222,22 @@ public sealed partial class MainWindow : Window
             MiniDeviceNameText.Text = "Android";
             MiniConnectionText.Text = "ADB не подключён";
             MiniBatteryText.Text = "—";
-            MiniBatteryText.IsVisible = true;
-            MiniStateText.IsVisible = false;
             MiniDetailText.Text = "Ожидаю устройство";
             MiniStatusDot.Fill = new SolidColorBrush(Color.FromRgb(105, 115, 142));
             return;
         }
 
         DeviceNameText.Text = device.Name;
-        var showLock = !device.Authorized || device.Locked;
-        _showLockOverlay = showLock;
+        // A locked display still allows operations over an authorised, connected transport.
+        _showLockOverlay = !device.Authorized;
         UpdateLockOverlays();
-        FullLockTitle.Text = device.Authorized ? "Телефон заблокирован" : device.AdbState == "unauthorized" ? "Требуется авторизация" : "Нет связи";
-        FullLockHint.Text = device.Authorized
-            ? "Разблокируйте устройство, чтобы продолжить"
-            : device.StateLabel;
-        MiniLockTitle.Text = device.Authorized ? "Заблокирован" : device.AdbState == "unauthorized" ? "Разрешите ADB" : "Нет связи";
+        FullLockTitle.Text = device.AdbState == "unauthorized" ? "Требуется авторизация" : "Нет связи";
+        FullLockHint.Text = device.StateLabel;
+        MiniLockTitle.Text = device.AdbState == "unauthorized" ? "Разрешите ADB" : "Нет связи";
         DeviceIconBorder.Classes.Set("idle", !device.Authorized || device.Locked || !device.ScreenOn);
-        StateOverlayText.IsVisible = !device.Authorized || device.Locked || !device.ScreenOn;
-        StateOverlayText.Text = !device.Authorized || device.Locked ? "🔒" : "⏻";
-        StateOverlayText.Foreground = new SolidColorBrush(Color.FromRgb(255, 92, 92));
+        LockedGlyph.IsVisible = device.Locked;
+        AsleepGlyph.IsVisible = !device.Locked && !device.ScreenOn;
+        AndroidGlyph.IsVisible = !device.Locked && device.ScreenOn;
         ConnectionText.Text = $"{(device.Wireless ? "Wi-Fi" : "USB")} / ADB" +
                               (string.IsNullOrWhiteSpace(device.AndroidVersion)
                                   ? string.Empty
@@ -242,15 +245,11 @@ public sealed partial class MainWindow : Window
         BatteryText.Text = device.BatteryPercent is int battery ? $"{battery}%" : "—";
         BatteryPanel.IsVisible = device.BatteryPercent is not null;
         BatteryFill.Width = Math.Clamp(device.BatteryPercent ?? 0, 0, 100) * 0.16;
-        BatteryFill.Classes.Set("low", device.BatteryPercent is <= 15);
+        UpdateBatteryColor();
         DropHintText.Text = "Отправить файлы";
         MiniDeviceNameText.Text = device.Name;
         MiniConnectionText.Text = device.Wireless ? "Wi-Fi / ADB" : "USB / ADB";
-        var showState = !device.Authorized || device.Locked || !device.ScreenOn;
         MiniBatteryText.Text = BatteryText.Text;
-        MiniBatteryText.IsVisible = !showState;
-        MiniStateText.Text = !device.Authorized || device.Locked ? "🔒" : "⏻";
-        MiniStateText.IsVisible = showState;
         if (Environment.TickCount64 >= _statusUntil)
             MiniDetailText.Text = !device.Authorized ? device.StateLabel
                 : device.Locked ? "Телефон заблокирован"
@@ -266,7 +265,7 @@ public sealed partial class MainWindow : Window
         var error = _runtime.AdbError is not null || !device.Authorized || device.StatusUnavailable;
         UpdateCompanionBadge();
         HealthDot.Fill = error ? OfflineBrush : OnlineBrush;
-        MiniStatusDot.Fill = error || !device.ScreenOn || device.Locked ? OfflineBrush : OnlineBrush;
+        MiniStatusDot.Fill = error ? OfflineBrush : OnlineBrush;
         if (_runtime.AdbError is not null)
         {
             InvalidateTransport();
@@ -403,7 +402,7 @@ public sealed partial class MainWindow : Window
 
     private void PhoneShell_DragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = e.DataTransfer.Contains(DataFormat.File)
+        e.DragEffects = e.DataTransfer.Contains(DataFormat.File) || e.DataTransfer.Contains(DataFormat.Text)
             ? DragDropEffects.Copy
             : DragDropEffects.None;
         e.Handled = true;
@@ -411,9 +410,19 @@ public sealed partial class MainWindow : Window
 
     private void PhoneShell_Drop(object? sender, DragEventArgs e)
     {
-        var files = e.DataTransfer.TryGetFiles();
-        QueuePaths(files?.Select(file => file.TryGetLocalPath()).OfType<string>() ?? []);
         e.Handled = true;
+        try
+        {
+            var files = e.DataTransfer.TryGetFiles()?.ToArray() ?? [];
+            if (files.Length > 0)
+            {
+                try { QueuePaths(files.Select(file => file.TryGetLocalPath()).OfType<string>()); }
+                finally { foreach (var file in files) file.Dispose(); }
+            }
+            else if (e.DataTransfer.TryGetText() is { } text && !string.IsNullOrWhiteSpace(text))
+                OpenExchange(text);
+        }
+        catch (Exception) { SetStatus("Не удалось прочитать перетаскиваемые данные.", true); }
     }
 
     private void QueuePickedFiles(IReadOnlyList<IStorageFile> files, bool install)
@@ -451,7 +460,7 @@ public sealed partial class MainWindow : Window
         if (item.RecordingEnded) SetRecordingUi(_adb.IsRecording(_deviceKey));
         if (item.HistoryId is null) SetStatus("Не удалось сохранить событие виджета", true);
         else SetStatus(item.Message, item.Error);
-        ShowBubble(item.Message, item.HistoryId, item.Path);
+        ShowBubble(item.Message, item.HistoryId, item.Path, item.ImportedScreenshot);
     }
 
     private void PhoneScreen_PointerPressed(object? sender, PointerPressedEventArgs e)
@@ -704,6 +713,7 @@ public sealed partial class MainWindow : Window
                     case "photos": RecentPhotos_Click(button, args); break;
                     case "files": FilesButton_Click(button, args); break;
                     case "queue": TransfersButton_Click(button, args); break;
+                    case "share": ClipboardButton_Click(button, args); break;
                 }
             };
             MiniActions.Children.Add(button);
@@ -711,8 +721,54 @@ public sealed partial class MainWindow : Window
         MiniActions.IsVisible = MiniActions.Children.Count > 0;
     }
 
+    internal void RunShortcut(string id)
+    {
+        if (_closed || SelectedAdbDevice() is null || !IsEnabled) return;
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        var args = new RoutedEventArgs(Button.ClickEvent);
+        switch (id)
+        {
+            case "capture": ScreenshotClipboardButton_Click(this, args); break;
+            case "screen": ScreenButton_Click(this, args); break;
+            case "share":
+                OpenExchange();
+                _exchangeWindow?.PasteDraftFromClipboard();
+                break;
+            case "send": SendFilesButton_Click(this, args); break;
+            case "files": FilesButton_Click(this, args); break;
+        }
+    }
+
+    private void CustomizeDrawer_Click(object? sender, RoutedEventArgs e)
+    {
+        CloseTransientPopups();
+        (Application.Current as App)?.ShowSettings(SettingsPage.Actions);
+    }
+
+    private void RenderActionTiles()
+    {
+        var visible = DrawerAction.Visible(_settings.Current, _recordingUiActive);
+        var key = string.Join('|', visible);
+        if (_actionConfiguration == key) return;
+        _actionConfiguration = key;
+        ActionTiles.Children.Clear();
+        foreach (var id in visible)
+            ActionTiles.Children.Add(_tiles[id]);
+        UpdateActionDrawerLayoutIfOpen();
+    }
+
+    private void UpdateBatteryColor()
+    {
+        var settings = _settings.Current;
+        var threshold = settings.BatteryAlerts ? settings.LowBatteryPercent : 15;
+        BatteryFill.Classes.Set("low", _activeDevice?.BatteryPercent is { } level && level <= threshold);
+    }
+
     private void ApplySettings()
     {
+        UpdateBatteryColor();
+        RenderActionTiles();
         RenderMiniActions();
         Topmost = _settings.Current.Topmost;
         PinButton.Classes.Set("active", Topmost);
@@ -832,6 +888,7 @@ public sealed partial class MainWindow : Window
     private void SetRecordingUi(bool active)
     {
         _recordingUiActive = active;
+        RenderActionTiles();
         RecordButtonText.Text = active ? "Остановить" : "Запись";
         RecordStartIcon.IsVisible = !active;
         RecordStopIcon.IsVisible = active;
@@ -851,7 +908,9 @@ public sealed partial class MainWindow : Window
         {
             CloseTransientPopups();
             if (_fileWindow is not null) { RestoreWindow(_fileWindow); return; }
-            var window = _fileWindow = new RemoteFilesWindow(_adb, device.Serial) { Topmost = Topmost };
+            var window = _fileWindow = new RemoteFilesWindow(_adb, device.Serial,
+                settings: _settings, deviceKey: _deviceKey)
+            { Topmost = Topmost };
             window.Closed += (_, _) => _fileWindow = null;
             window.Show(this);
             window.Activate();
@@ -976,8 +1035,8 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            using var stream = new MemoryStream(result.Data, writable: false);
-            using var bitmap = new Bitmap(stream);
+            using var bitmap = await Task.Run(() => LocalMedia.DecodeImage(result.Data, thumbnail: false), current.Token);
+            if (_closed || current != _adbOperation) return;
             await clipboard.SetBitmapAsync(bitmap);
             await clipboard.FlushAsync();
             if (!_closed && current == _adbOperation) SetStatus("Скриншот скопирован в буфер обмена ✓");
@@ -1018,22 +1077,31 @@ public sealed partial class MainWindow : Window
         SetStatus(result.IsSuccess ? "ADB shell открыт" : result.Message, !result.IsSuccess);
     }
 
-    private async void ClipboardButton_Click(object? sender, RoutedEventArgs e)
+    private void ClipboardButton_Click(object? sender, RoutedEventArgs e) => OpenExchange();
+
+    private void OpenExchange(string? draft = null)
     {
-        if (SelectedAdbDevice() is not { } device)
-            return;
-        var clipboard = GetTopLevel(this)?.Clipboard;
-        string? text;
-        try { text = clipboard is null ? null : await clipboard.TryGetTextAsync(); }
-        catch (Exception ex) { SetStatus($"Не удалось прочитать буфер. {ex.Message}", true); return; }
-        if (_closed || _activeDevice?.Serial != device.Serial || _activeDevice.TransportId != device.TransportId) return;
-        if (string.IsNullOrWhiteSpace(text))
+        if (SelectedAdbDevice() is not { } device) return;
+        CloseTransientPopups();
+        if (_exchangeWindow is { } current)
         {
-            SetStatus("В буфере обмена нет текста", true);
+            current.SetDraft(draft);
+            RestoreWindow(current);
             return;
         }
-        await RunAdbOperationAsync(token => _adb.SendTextAsync(device.Serial, text, token),
-            result => SetStatus(result.IsSuccess ? "Текст отправлен ✓" : result.Message, !result.IsSuccess));
+        try
+        {
+            var window = _exchangeWindow = new ExchangeWindow(_runtime, device, draft);
+            window.Closed += (_, _) => _exchangeWindow = null;
+            window.Show(this);
+            window.Activate();
+        }
+        catch (Exception)
+        {
+            _exchangeWindow?.Close();
+            _exchangeWindow = null;
+            SetStatus("Не удалось открыть обмен с телефоном", true);
+        }
     }
 
     private async void PowerButton_Click(object? sender, RoutedEventArgs e)
@@ -1138,17 +1206,17 @@ public sealed partial class MainWindow : Window
             ShowBubble($"{received.Notification.Title}: {received.Notification.Preview}".Trim(':', ' '), null, null);
         });
 
-    private void ShowBubble(string message, Guid? historyItemId, string? path)
+    private void ShowBubble(string message, Guid? historyItemId, string? path, bool importedScreenshot = false)
     {
         if (_closed || !IsVisible || !_settings.Current.ShowNotifications || string.IsNullOrWhiteSpace(message))
             return;
-        var bubble = new NotificationBubble(Guid.NewGuid(), message, path, historyItemId);
+        var bubble = new NotificationBubble(Guid.NewGuid(), message, path, historyItemId, importedScreenshot);
+        var timer = new CancellationTokenSource();
+        _notificationTimers[bubble.Id] = timer;
         _notificationBubbles.Add(bubble);
         while (_notificationBubbles.Count > 5)
             RemoveNotification(_notificationBubbles[0].Id);
         RenderNotifications();
-        var timer = new CancellationTokenSource();
-        _notificationTimers[bubble.Id] = timer;
         _ = HideNotificationLaterAsync(bubble.Id, timer.Token);
     }
 
@@ -1228,18 +1296,23 @@ public sealed partial class MainWindow : Window
         {
             ExternalBubblePanel.Children.Remove(_bubbleViews[id]);
             _bubbleViews.Remove(id);
+            if (_bubbleImages.Remove(id, out var image)) image.Dispose();
         }
         if (_notificationBubbles.Count == 0 || !IsVisible)
         {
             NotificationPopup.IsOpen = false;
             return;
         }
+        var area = Screens.ScreenFromWindow(this);
+        NotificationBubbleHost.MaxHeight = area is null ? 620 : Math.Max(140, area.WorkingArea.Height / area.Scaling - 24);
+        var added = false;
         foreach (var bubble in _notificationBubbles)
         {
             if (_bubbleViews.ContainsKey(bubble.Id)) continue;
             var view = CreateBubble(bubble);
             _bubbleViews.Add(bubble.Id, view);
             ExternalBubblePanel.Children.Add(view);
+            added = true;
         }
 
         var left = ShouldOpenPopupOnLeft(NotificationWidth);
@@ -1262,6 +1335,10 @@ public sealed partial class MainWindow : Window
             ? PlacementMode.LeftEdgeAlignedBottom
             : PlacementMode.RightEdgeAlignedBottom;
         NotificationPopup.IsOpen = true;
+        if (added) Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closed && NotificationPopup.IsOpen) BubbleScroll.ScrollToEnd();
+        }, DispatcherPriority.Loaded);
     }
 
     private Border CreateBubble(NotificationBubble bubble)
@@ -1269,6 +1346,9 @@ public sealed partial class MainWindow : Window
         var messageButton = new Button
         {
             Padding = new Thickness(12, 9, 42, 9),
+            MinHeight = bubble.Path is null ? 44 : 36,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
+            VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
             HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
             Background = Brushes.Transparent,
@@ -1291,23 +1371,29 @@ public sealed partial class MainWindow : Window
         {
             Width = 32,
             Height = 32,
-            Padding = new Thickness(8),
-            Margin = new Thickness(0, 7, 7, 0),
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 0, 5, 0),
+            CornerRadius = new CornerRadius(16),
+            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            IsVisible = false,
-            Content = new Viewbox
+            Classes = { "bubbleDismiss" },
+            Content = new Canvas
             {
                 Width = 14,
                 Height = 14,
-                Child = new Avalonia.Controls.Shapes.Path
+                Children =
                 {
-                    Data = StreamGeometry.Parse("M 2,2 L 12,12 M 12,2 L 2,12"),
-                    Classes = { "bubbleClose" },
-                    StrokeThickness = 1.8,
-                    StrokeLineCap = PenLineCap.Round
+                    new Avalonia.Controls.Shapes.Path
+                    {
+                        Data = StreamGeometry.Parse("M 2,2 L 12,12 M 12,2 L 2,12"),
+                        Classes = { "bubbleClose" },
+                        StrokeThickness = 1.8,
+                        StrokeLineCap = PenLineCap.Round
+                    }
                 }
             },
             [AutomationProperties.NameProperty] = $"Удалить уведомление: {bubble.Message}"
@@ -1316,7 +1402,9 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(closeButton, "Удалить");
         var content = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
         content.Children.Add(messageButton);
-        if (bubble.Path is { } path)
+        if (bubble is { ImportedScreenshot: true, Path: { } screenshot })
+            content.Children.Add(ScreenshotActions(bubble.Id, screenshot));
+        else if (bubble.Path is { } path)
         {
             var reveal = new Button
             {
@@ -1344,15 +1432,6 @@ public sealed partial class MainWindow : Window
             Child = content
         };
 
-        void UpdateCloseVisibility() => closeButton.IsVisible =
-            view.IsPointerOver || messageButton.IsFocused || closeButton.IsFocused;
-
-        view.PointerEntered += (_, _) => UpdateCloseVisibility();
-        view.PointerExited += (_, _) => UpdateCloseVisibility();
-        messageButton.GotFocus += (_, _) => UpdateCloseVisibility();
-        messageButton.LostFocus += (_, _) => Dispatcher.UIThread.Post(UpdateCloseVisibility);
-        closeButton.GotFocus += (_, _) => UpdateCloseVisibility();
-        closeButton.LostFocus += (_, _) => Dispatcher.UIThread.Post(UpdateCloseVisibility);
         messageButton.Click += (_, _) =>
         {
             if (bubble.HistoryItemId is { } historyItemId)
@@ -1391,6 +1470,7 @@ public sealed partial class MainWindow : Window
         Guid Id,
         string Message,
         string? Path,
-        Guid? HistoryItemId);
+        Guid? HistoryItemId,
+        bool ImportedScreenshot);
 
 }

@@ -64,6 +64,18 @@
                     <TextBlock Classes="wideOnly" Text="Мини-виджет" VerticalAlignment="Center" />
                   </StackPanel>
                 </ListBoxItem>
+                <ListBoxItem x:Name="ActionsTab" AutomationProperties.Name="Действия" ToolTip.Tip="Действия">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M4 4 H10 V10 H4 Z M14 4 H20 V10 H14 Z M4 14 H10 V20 H4 Z M14 14 H20 V20 H14 Z" /></Canvas></Viewbox>
+                    <TextBlock Classes="wideOnly" Text="Действия" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem x:Name="HotkeysTab" AutomationProperties.Name="Горячие клавиши" ToolTip.Tip="Горячие клавиши">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M4 5 H20 Q22 5 22 7 V17 Q22 19 20 19 H4 Q2 19 2 17 V7 Q2 5 4 5 Z M6 9 H6.2 M10 9 H10.2 M14 9 H14.2 M18 9 H18.2 M6 12 H6.2 M10 12 H10.2 M14 12 H14.2 M18 12 H18.2 M8 15 H16" /></Canvas></Viewbox>
+                    <TextBlock Classes="wideOnly" Text="Горячие клавиши" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ListBoxItem>
                 <ListBoxItem x:Name="MediaTab" AutomationProperties.Name="Фото и видео" ToolTip.Tip="Фото и видео">
                   <StackPanel Orientation="Horizontal" Spacing="11">
                     <Viewbox Classes="glyph" Width="20" Height="20"><Canvas Width="24" Height="24"><Path Classes="icon" Data="M5 4 H19 Q21 4 21 6 V18 Q21 20 19 20 H5 Q3 20 3 18 V6 Q3 4 5 4 Z M3 16 L9 10 L15 16 L18 13 L21 16 M17 9 A1.5 1.5 0 1 1 14 9 A1.5 1.5 0 1 1 17 9" /></Canvas></Viewbox>
@@ -216,7 +228,7 @@
                   <Grid Classes="setting" ColumnDefinitions="*,Auto">
                     <StackPanel>
                       <TextBlock Classes="label" Text="Экономный режим" />
-                      <TextBlock Classes="hint" Text="Реже обновлять статус телефона и искать новые фото." />
+                      <TextBlock Classes="hint" Text="Реже обновлять статус и искать новые снимки." />
                     </StackPanel>
                     <ToggleSwitch x:Name="EcoToggle" Grid.Column="1" AutomationProperties.Name="Экономный режим" />
                   </Grid>
@@ -238,6 +250,29 @@
                     <ComboBox Grid.Column="1" x:Name="DurationCombo" Width="128" AutomationProperties.Name="Время показа сообщений"
                               SelectionChanged="DurationCombo_SelectionChanged" />
                   </Grid>
+                </StackPanel>
+              </Border>
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Оповещения о заряде" />
+                      <TextBlock Classes="hint" Text="По одному сообщению при пересечении каждого порога." />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" x:Name="BatteryToggle" AutomationProperties.Name="Оповещения о заряде" />
+                  </Grid>
+                  <StackPanel x:Name="BatteryLevels" IsVisible="False">
+                    <Border Classes="rule" />
+                    <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                      <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="При разрядке" />
+                      <ComboBox x:Name="LowBattery" Grid.Column="1" Width="128" AutomationProperties.Name="Низкий заряд" />
+                    </Grid>
+                    <Border Classes="rule" />
+                    <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                      <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="При зарядке" />
+                      <ComboBox x:Name="HighBattery" Grid.Column="1" Width="128" AutomationProperties.Name="Достаточный заряд" />
+                    </Grid>
+                  </StackPanel>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -351,6 +386,55 @@
                       Click="ResetActions_Click" />
             </StackPanel>
 
+            <StackPanel x:Name="ActionsPage" Classes="page" IsVisible="False">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                  <TextBlock Classes="label" Text="Меню на карточке" />
+                  <TextBlock Classes="hint" Text="Стрелки меняют порядок. Выключите ненужные кнопки." />
+                </StackPanel>
+                <Button Classes="panelAction" VerticalAlignment="Center" Grid.Column="1" Content="Сбросить"
+                        Click="ResetDrawer_Click" AutomationProperties.Name="Вернуть все действия в исходном порядке" />
+              </Grid>
+              <Border Classes="group">
+                <StackPanel x:Name="DrawerOptions" />
+              </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="HotkeysPage" Classes="page" IsVisible="False">
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" x:Name="HotkeysScope" Text="Работают во всех приложениях" />
+                      <TextBlock Classes="hint" x:Name="HotkeysHint" Text="Команды доступны, пока виджет запущен." />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" x:Name="HotkeysToggle" AutomationProperties.Name="Горячие клавиши" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Телефон" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" x:Name="HotkeyTarget" Width="208" AutomationProperties.Name="Телефон для команд"
+                              SelectionChanged="HotkeyTarget_Changed">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="154" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <StackPanel Spacing="8">
+                <TextBlock Classes="hint" Text="Нажмите на сочетание и введите новое. Esc отменяет ввод, Delete отключает команду." />
+                <Border Classes="group">
+                  <StackPanel x:Name="KeyBindingsPanel" />
+                </Border>
+                <TextBlock Classes="problem" TextWrapping="Wrap" FontSize="13" IsVisible="False" x:Name="HotkeyStatus" />
+                <Button Classes="panelAction plain" HorizontalAlignment="Left" Content="Вернуть стандартные сочетания"
+                        Click="ResetHotkeys_Click" />
+              </StackPanel>
+            </StackPanel>
+
             <StackPanel x:Name="MediaPage" Classes="page" IsVisible="False">
               <Border Classes="group">
                 <StackPanel>
@@ -387,6 +471,14 @@
                       <TextBlock Classes="hint" Text="Снимки из DCIM/Camera, сделанные после первой проверки." />
                     </StackPanel>
                     <ToggleSwitch x:Name="AutoImportToggle" Grid.Column="1" AutomationProperties.Name="Скачивать новые фото" />
+                  </Grid>
+                  <Border Classes="rule" />
+                  <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                      <TextBlock Classes="label" Text="Скачивать скриншоты с телефона" />
+                      <TextBlock Classes="hint" Text="Новые снимки экрана попадут в папку скриншотов на компьютере." />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" x:Name="ImportScreensToggle" AutomationProperties.Name="Скачивать скриншоты с телефона" />
                   </Grid>
                 </StackPanel>
               </Border>

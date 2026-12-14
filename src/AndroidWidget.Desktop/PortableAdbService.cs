@@ -6,7 +6,8 @@ namespace AndroidWidget.Desktop;
 
 internal sealed record PortableAdbDevice(string Serial, string Name, string Manufacturer,
     string AndroidVersion, int? BatteryPercent, bool Wireless, string AdbState, bool ScreenOn, bool Locked,
-    string? HardwareSerial = null, string? DeviceKey = null, bool HasBothTransports = false, string? TransportId = null, bool StatusUnavailable = false)
+    string? HardwareSerial = null, string? DeviceKey = null, bool HasBothTransports = false, string? TransportId = null,
+    bool StatusUnavailable = false, bool? IsCharging = null)
 {
     public bool Authorized => AdbState == "device";
     public string Key => DeviceKey ?? Serial;
